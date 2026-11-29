@@ -8,9 +8,10 @@
 //   4 · Driving along the wire while the joystick is held.
 //   5 · Arrived: the cab zone moves to the picked zone. Success toast "Done configuring."
 // Not built yet (they need a moving boom): unfolding and telescoping the boom into the zone.
+import { startStraight, straightTo, advanceStraight, straightWireS, clearStraight } from '../scene/straightRoute'
 import { releaseJoystickFirst } from '../keys'
-import { useSim, NO_PICK, type PickState } from '../store'
-import { joystickHeld, joystickPicture } from './tablet'
+import { useSim, NO_PICK, type PickState, type ToastData } from '../store'
+import { joystickHeld, joystickPicture, pushJoystickToast } from './tablet'
 import { isDismounted } from '../store'
 import { ROOF_OUTLINE } from '../scene/siteLayout'
 import { isInside, edgeDistance } from '../scene/roofShape'
@@ -20,6 +21,8 @@ import { zoneAt, zoneCenterOnRoof, zoneRects, bigZoneOf, sameZone, type Zone, ty
 import { foldStep } from './machineControl'
 import { restrictions } from './alerts'
 import joystick from '../assets/hmi/toast-joystick.svg'
+import descending from '../assets/hmi/toast-machine-descending.svg'
+import ascending from '../assets/hmi/toast-machine-ascending.svg'
 import { askRetract, movementLocked } from './outriggers'
 import { cancelRun, runIsMoving } from './materialRun'
 import { boomTarget, startBoomMove, boomStep } from './boomReach'
@@ -172,15 +175,16 @@ export function tapWire(x: number, z: number, reach: number) {
   offerPick({ zone: null, destS: house.s, startS: from, way: route.way, length: route.length, folds: false, drives: true })
 }
 
-/** Show the picked zone and ask Allow? The wording says whether the truck drives or only the boom moves. */
+/** Show the picked zone and ask to go. The wording and the button say whether the truck drives or only the boom moves
+ * (Figma 2026-11-29: no "Allow?", the button names the action). */
 function offerPick(p: Omit<PickState, 'phase' | 'descended' | 'land' | 'branchTo'> & { land?: Zone | null; branchTo?: number | null }) {
   const s = useSim.getState()
   s.setPick({ land: null, branchTo: null, ...p, phase: 'tapped', descended: 0 })
   s.showToast({
     id: TOAST,
     type: 'Action',
-    title: p.drives ? 'Machine will drive to new spot. Allow?' : 'Machine will configure to new spot. Allow?',
-    action: { label: 'Allow', onPress: allow },
+    title: p.drives ? 'Machine will drive to new spot.' : 'Machine will configure to new spot.',
+    action: { label: p.drives ? 'Drive' : 'Configure', onPress: allow },
   })
 }
 
@@ -191,13 +195,17 @@ function allow() {
   speed = 0
   stopped = false
   s.setPick({ phase: 'joystick', startS: s.wireS })
+  // Plan the straightened route now, so the map shows it from the start (Hanne: straight through the jogs).
+  const p = useSim.getState().pick
+  if (p.drives) startStraight(p.startS, p.destS, p.way)
   // A dismounted tablet has no joystick: the machine just goes, and the next Loading toast shows right away.
-  if (!isDismounted(s.tablet)) s.showToast({ id: TOAST, type: 'Loading', title: 'Push the joystick forward to move.', picture: joystick })
+  if (!isDismounted(s.tablet)) s.showToast({ id: TOAST, ...pushJoystickToast() })
 }
 
 /** Before Allow, zooming in or out drops the picked zone (doc: "goes back to the normal map"). */
 export function cancelPick() {
   const s = useSim.getState()
+  if (s.pick.phase === 'tapped') clearStraight()
   if (s.pick.phase !== 'tapped') return
   s.setPick(NO_PICK)
   clearOwnToast()
@@ -223,25 +231,30 @@ function joystickReleased(held: boolean) {
     })
   } else if (held && stopped) {
     stopped = false
-    s.showToast({ id: TOAST, type: 'Loading', title: movingTitle(), picture: joystickPicture(joystick) })
+    s.showToast({ id: TOAST, ...movingToast() })
   }
 }
 /** Cancel: the machine stays right where it is and the operator has full manual control. */
 function cancelMove() {
   const s = useSim.getState()
+  clearStraight()
   speed = 0
   stopped = false
   s.setPick(NO_PICK)
   clearOwnToast()
 }
 
-/** The Loading toast for the part of the move happening now. */
-function movingTitle() {
+/** The Loading toast for the part of the move happening now (Figma "Far small zone" row, 2026-11-29). Folding down
+ * and rising up show the machine moving beside the joystick; the rest show just the joystick. */
+function movingToast(): ToastData {
   const { pick, machineRaised } = useSim.getState()
-  if (pick.phase === 'descending') return 'Machine descending...'
-  if (pick.phase === 'driving') return 'Machine driving to new placement...'
-  if (pick.phase === 'configuring') return pick.drives && !configFromRaised ? 'Rising to the ledge...' : 'Configuring machine to new placement...'
-  return machineRaised ? 'Configuring machine to new placement...' : 'Push the joystick forward to move.'
+  const joy = joystickPicture(joystick)
+  if (pick.phase === 'descending') return { type: 'Loading', title: 'Machine descending...', picture: descending, picture2: joy }
+  if (pick.phase === 'driving') return { type: 'Loading', title: 'Machine driving to new placement...', picture: joy }
+  if (pick.phase === 'configuring' && pick.drives && !configFromRaised)
+    return { type: 'Loading', title: 'Machine ascending...', picture: ascending, picture2: joy }
+  if (pick.phase === 'configuring' || machineRaised) return { type: 'Loading', title: 'Configuring machine to new placement...', picture: joy }
+  return pushJoystickToast()
 }
 
 /**
@@ -304,9 +317,10 @@ export function tickPickASpot(): number | null {
     useSim.setState({ branchT: null })
     return s.wireS
   }
-  const left = routeLength(s.wireS, pick.destS, pick.way)
-  const step = speed * dt
-  if (step >= left || left < 0.01) {
+  // Along the house wire, on the straightened route (straight through jogs it's only passing through).
+  if (!straightTo(pick.destS)) startStraight(s.wireS, pick.destS, pick.way)
+  if (advanceStraight(speed * dt)) {
+    clearStraight()
     // Headed out the branch: at the junction, turn onto it and keep going.
     if (pick.branchTo !== null) {
       useSim.setState({ branchT: 0 })
@@ -315,13 +329,13 @@ export function tickPickASpot(): number | null {
     arrivedAtStop()
     return pick.destS
   }
-  return s.wireS + pick.way * step
+  return straightWireS() ?? s.wireS
 }
 
 function startNextStage(phase: 'descending' | 'driving' | 'configuring') {
   const s = useSim.getState()
   s.setPick({ phase })
-  s.showToast({ id: TOAST, type: 'Loading', title: movingTitle(), picture: joystickPicture(joystick) })
+  s.showToast({ id: TOAST, ...movingToast() })
 }
 
 /** The truck reached its stop on the wire. A big zone ends here, folded. A small zone: the cab rises into it. */
@@ -370,6 +384,7 @@ export function tickPickBoom(dt: number) {
 
 function arrive() {
   const s = useSim.getState()
+  clearStraight()
   // Done: a joystick still held from the move does nothing until it's let go (Hanne).
   releaseJoystickFirst()
   speed = 0
@@ -411,6 +426,7 @@ export function setStartCabZone() {
 /** When the wire disconnects: drop any pick and the cab zone. */
 export function resetPickASpot() {
   const s = useSim.getState()
+  clearStraight()
   speed = 0
   s.setPick(NO_PICK)
   s.setCabSpot(null)

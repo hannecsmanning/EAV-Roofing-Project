@@ -7,9 +7,10 @@
 //   Off the truck the status bar shows the Dismounted pill, and the operator can walk with it (4).
 //   Pick a spot from the tablet has no joystick: tap Allow and go.
 //   Getting back in the truck with 4 clips it back on.
-import { useSim, isDismounted, type TabletState } from '../store'
+import { useSim, isDismounted, type TabletState, type ToastData } from '../store'
 import { isHeld } from '../keys'
 import { roofStepOut } from './roofWalk'
+import joystick from '../assets/hmi/toast-joystick.svg'
 
 export const TABLET_TOAST = 'tablet'
 const PIN = '1117'
@@ -92,6 +93,17 @@ export function joystickHeld() {
   if (isDismounted(s.tablet)) return true
   return s.mode !== 'walking' && isHeld('w')
 }
+
+/**
+ * "Push the joystick forward to move." The one joystick prompt every flow uses (Figma 2026-11-29): Pick a spot, the
+ * material run, Ascend and Retract.
+ */
+export const pushJoystickToast = (): ToastData => ({
+  type: 'Loading',
+  title: 'Push the joystick forward to move.',
+  message: 'Let go of joystick to stop action or cancel.',
+  picture: joystick,
+})
 
 /** The joystick picture on Loading toasts, or none on a dismounted tablet. */
 export const joystickPicture = (pic: string) => (isDismounted(useSim.getState().tablet) ? undefined : pic)

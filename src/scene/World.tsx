@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { straightPose } from './straightRoute'
 import { Crew } from './Crew'
 import { OperatorFigure, type WalkState } from './OperatorFigure'
 import { skyGradient } from './look'
@@ -156,7 +157,8 @@ function Truck() {
         }
         if (picked !== null) {
           alongVel.current = 0
-          const p = poseOnWire(picked, wireDir)
+          // On a straightened route the truck follows that route; otherwise it sits on the wire.
+          const p = straightPose(wireDir) ?? poseOnWire(picked, wireDir)
           // One update, so the map redraws once per frame.
           useSim.setState({ wireS: picked, truck: { x: p.x, z: p.z }, truckHeading: p.heading })
           place(p.x, p.z, p.heading)

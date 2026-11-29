@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="160" height="128" viewBox="0 0 160 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustration">
+<path id="Ground" opacity="0.5" d="M4 114H156" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#262626"/>
+<path id="Boom" d="M42 60L96 30" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0F766E"/>
+<rect id="Truck body" x="8" y="66" width="76" height="30" rx="8" fill="white" stroke-width="4" stroke-linejoin="round" stroke="#262626"/>
+<rect id="Turret" x="30" y="54" width="24" height="10" rx="2" fill="white" stroke-width="4" stroke-linejoin="round" stroke="#262626"/>
+<circle id="Wheel" cx="25" cy="101" r="9" fill="#262626" stroke-width="4" stroke-linejoin="round" stroke="#262626"/>
+<circle id="Wheel_2" cx="67" cy="101" r="9" fill="#262626" stroke-width="4" stroke-linejoin="round" stroke="#262626"/>
+<rect id="Cab" x="92" y="10" width="32" height="38" rx="5" fill="white" stroke-width="4" stroke-linejoin="round" stroke="#262626"/>
+<rect id="Cab window" x="99.5" y="17.5" width="17" height="11" rx="1.5" stroke-width="3" stroke-linejoin="round" stroke="#262626"/>
+<path id="Arrow" d="M143 6V52M150 43L143 52L136 43" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0F766E"/>
+</g>
+</svg>

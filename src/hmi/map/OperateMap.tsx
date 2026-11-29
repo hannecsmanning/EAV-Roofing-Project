@@ -4,6 +4,7 @@
 //   3 · Zoomed in: 4.2x, following the truck, small-zone grid.
 //   Route: during Pick a spot (after Allow), the map zooms to show just the route, above the toast and left of the buttons.
 // The map turns so the truck always points up. Zooming takes 300 ms and eases out.
+import { straightParts } from '../../scene/straightRoute'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSim, type PickPhase } from '../../store'
 import { color } from '../../tokens/tokens'
@@ -209,7 +210,8 @@ export function OperateMap({
       if (runIsMoving(st.run.phase)) {
         // Material run: dotted ahead along the house wire to the branch, then out the branch to the materials.
         const onBranch = st.branchT !== null
-        const loop = onBranch ? [] : routePoints(wireS, st.run.way, routeLength(wireS, JUNCTION_S, st.run.way))
+        // Along the house wire: the straightened route when there is one (Hanne: straight through the jogs).
+        const loop = onBranch ? [] : straightParts()?.ahead ?? routePoints(wireS, st.run.way, routeLength(wireS, JUNCTION_S, st.run.way))
         ahead.current.setAttribute('d', pathD(loop.concat(branchPoints(st.branchT ?? 0, BRANCH_LENGTH + 3.5))))
         driven.current.setAttribute('d', '')
         startDot.current.setAttribute('opacity', '0')
@@ -217,8 +219,10 @@ export function OperateMap({
         const done = routeLength(pick.startS, wireS, pick.way)
         const driving = done > 0.05 && done < pick.length + 0.5
         const left = routeLength(wireS, pick.destS, pick.way)
-        driven.current.setAttribute('d', pathD(driving ? routePoints(pick.startS, pick.way, done) : []))
-        ahead.current.setAttribute('d', pathD(routePoints(wireS, pick.way, Math.min(left, pick.length))))
+        // The straightened route when there is one (Hanne: straight through the jogs), else along the wire.
+        const straight = straightParts()
+        driven.current.setAttribute('d', pathD(driving ? straight?.driven ?? routePoints(pick.startS, pick.way, done) : []))
+        ahead.current.setAttribute('d', pathD(straight?.ahead ?? routePoints(wireS, pick.way, Math.min(left, pick.length))))
         const s0 = pointAt(pick.startS)
         startDot.current.setAttribute('cx', String(s0.x))
         startDot.current.setAttribute('cy', String(s0.z))

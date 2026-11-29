@@ -56,7 +56,7 @@ These rules come from the notes in the Week 9 and Week 10 wireframes and from wh
 
   As LMI rises, the map tints the zones where LMI would be too high: feedback-warning at 30% with a warning line when approaching, feedback-error at 30% at the limit. The tint sits inside the roof clipping group.\
 \
-At the limit, after the operator holds the LMI button and the sensing sound plays, an Action toast asks "Machine will begin reconfiguring. Allow?" The machine only moves after Allow.\
+At the limit, after the operator holds the LMI button and the sensing sound plays, an Action toast asks "Machine will begin reconfiguring." with a Reconfigure button. The machine only moves after Reconfigure is tapped.\
 \
 From the moment the machine stops at the limit until the move is done, the map is covered by the Map lock overlay labeled "Movement locked", and + and − are disabled. While the machine moves itself, a side view shows it (placeholder: the Side view · Cab close-up component on a card, warning outline) until the side view panel is designed.
 
@@ -126,14 +126,14 @@ From the moment the machine stops at the limit until the move is done, the map i
 ### Pick a spot and the wire
 
 - On the wire, zone map: the operator can use Pick a spot to send the machine to any big zone. The machine drives there along the wire.
-- On the wire, Drive screen: tapping a spot on (or near, about a finger's width) the wire picks that spot, the same way. This includes the branch out to the materials. The green destination dot shows on the wire, then the Allow toast ("Machine will drive to new spot. Allow?"), then the joystick, the route on the map (solid behind, dotted ahead, the rest of the wire gray) and "Arrived." The truck drives there folded and stops; nothing rises.
+- On the wire, Drive screen: tapping a spot on (or near, about a finger's width) the wire picks that spot, the same way. This includes the branch out to the materials. The green destination dot shows on the wire, then the Action toast ("Machine will drive to new spot." with a Drive button), then the joystick, the route on the map (solid behind, dotted ahead, the rest of the wire gray) and "Arrived." The truck drives there folded and stops; nothing rises.
 - On the wire, zoomed in: the operator can pick a small zone. If the boom can reach it from where the truck is, only the boom moves. If not, and it is inside the big zone the cab is already in, the machine slides along the wire without folding, then the boom adjusts so the cab sits in the picked zone. If it is in a different big zone, the machine folds, drives along the wire until the truck lines up with the spot, then unfolds and telescopes the boom to reach it.
 - Not on the wire, zone map: the operator can't use Pick a spot. Only the boom moves, so the machine can't drive itself to other big zones.
 - Not on the wire, zoomed in: the operator can use Pick a spot, but only the boom moves. It angles left or right, or telescopes straight out, to reach small zones within reach. The truck never moves.
 - The zones set when the machine folds. A small zone inside the cab's current big zone is a short move, so there is no folding. A small zone in a different big zone, or any big zone picked on the zone map, means the machine folds first so it can drive, if it is raised. If it is already folded on the ground, it skips folding and drives right away. The exception: if the boom can reach the picked zone by telescoping or angling without moving the truck, only the boom moves and there is no fold, even across a big zone line. The turret turns 180 degrees, 90 each way from forward, so on the wire the boom can swing sideways too: a small zone the boom can reach from where the truck is gets a boom-only move (angling and telescoping), and the truck only slides along the wire when the zone is out of reach. Off the wire, the boom angles or telescopes because the truck can't move. Moves where only the boom moves never fold.
 - In every Pick a spot flow, the picked zone stays Selected zone, Tapped while the Allow toast shows. It changes to Confirming only after the operator presses Allow, and stays Confirming until the move is done.
-- A big zone move ends with the machine still folded at the stop point; it does not rise. A small zone move ends with the cab in the picked zone. If the machine drove there folded, it rises at the end: Loading toast "Rising to the ledge...", and the cab rises into the picked zone while the operator holds the joystick forward. Then the cab zone moves there and the Success toast shows.
-- Allow toast wording depends on the move. If the truck drives, it says "Machine will drive to new spot. Allow?" If only the boom moves, it says "Machine will configure to new spot. Allow?"
+- A big zone move ends with the machine still folded at the stop point; it does not rise. A small zone move ends with the cab in the picked zone. If the machine drove there folded, it rises at the end: Loading toast "Machine ascending..." with the machine-rising and joystick pictures, and the cab rises into the picked zone while the operator holds the joystick forward. Then the cab zone moves there and the Success toast shows.
+- The Action toast's wording and button depend on the move (Figma, 2026-11-29: no "Allow?", the button names the action). If the truck drives: "Machine will drive to new spot." with a Drive button. If only the boom moves: "Machine will configure to new spot." with a Configure button. "Allow" in the flows below means tapping that button.
 - From the moment the operator presses Allow until the move is done, the + and − buttons are locked (Button, State=Disabled). The map zooms on its own to show the move. Before Allow, zooming in or out leaves the picked zone and goes back to the normal map at that zoom level. The one exception: with a big zone tapped on the zone map, + zooms straight into that big zone so the operator can pick a small zone inside it, and − from there goes back to the zone map with the big zone still tapped.
 
 ### Pick a spot screens
@@ -141,7 +141,7 @@ From the moment the machine stops at the limit until the move is done, the map i
 On the wire, zone map (big zones):
 
 1. Tap a big zone. It shows as Selected zone, Tapped (teal outline, 20% fill). The green destination dot appears on the wire next to it.
-2. Allow? Action toast: "Machine will drive to new spot. Allow?" The zone stays Selected zone, Tapped. It changes to Confirming once the operator presses Allow.
+2. Allow? Action toast: "Machine will drive to new spot." with a Drive button. The zone stays Selected zone, Tapped. It changes to Confirming once the operator presses Allow.
 3. Machine descending (only if the machine is raised). The machine folds before it drives. If it is already folded on the ground, this step is skipped. Loading toast: "Machine descending..."
 4. Driving along the wire. The machine stays folded. Loading toast: "Machine driving to new placement..."
 5. Arrived. The machine stays folded at the stop point (it does not rise), and the cab zone moves to the new zone. Success toast, title "Arrived." with the message "Done configuring."
@@ -157,7 +157,7 @@ Route display after Allow:
 On the wire, zoomed in (small zones):
 
 1. Tap a small zone (Tapped).
-2. Allow? Action toast: "Machine will drive to new spot. Allow?" The zone stays Tapped, then changes to Confirming once the operator presses Allow.
+2. Allow? Action toast: "Machine will drive to new spot." with a Drive button. The zone stays Tapped, then changes to Confirming once the operator presses Allow.
 3. Driving along the wire. The whole machine slides along the wire without folding. Loading toast: "Machine driving to new placement..."
 4. Configuring. The boom adjusts so the cab sits in the picked zone. Loading toast: "Configuring machine to new placement..."
 5. Arrived. The cab zone moves to the picked zone. Success toast: "Done configuring."
@@ -166,7 +166,7 @@ On the wire, zoomed in, small zone in another big zone:
 
 1. Start, zoomed in. The green cab zone shows where the cab is now.
 2. Tap a small zone in a different big zone. It shows as Selected zone, Tapped. A big green dot appears on the wire where the truck will stop, lined up under the spot. This is the Destination ring component, Type=Destination, Zoom=Zoomed in.
-3. Allow? The zone stays Selected zone, Tapped. Action toast: "Machine will drive to new spot. Allow?" Once the operator presses Allow, the zone changes to Confirming.
+3. Allow? The zone stays Selected zone, Tapped. Action toast: "Machine will drive to new spot." with a Drive button. Once the operator presses Drive, the zone changes to Confirming.
 4. Machine descending. The map zooms out to the middle zoom so the whole route shows. The machine folds. The route ahead is dotted success green, and the rest of the wire is action-disabled. Loading toast: "Machine descending..."
 5. Driving along the wire. The driven part of the route is solid green, with a green dot where it started. Loading toast: "Machine driving to new placement..."
 6. Arrived. The map zooms back in. The machine unfolds, and the cab zone moves to where the cab is now. Loading toast stays.
@@ -178,7 +178,7 @@ On the wire, tap a big zone, zoom in, pick a small zone:
 2. The Allow toast shows. The operator can press Allow to send the machine to the big zone, or press + instead.
 3. Pressing + closes the toast and jumps straight to full zoom, centered on the tapped big zone. The big zone is outlined in interactive-action (6px), clipped to the roof edge, and the rest of the map is dimmed with a 60% white layer. The truck is off screen here, so a Truck indicator (Direction=Down-left) sits at the bottom left edge of the map, above the load badge. Only small zones inside the big zone can be picked.
 4. Tap a small zone inside it. It shows as Selected zone, Tapped. The big green destination dot appears on the wire, level with the small zone.
-5. Allow? Action toast: "Machine will drive to new spot. Allow?" The zone changes to Confirming once Allow is pressed.
+5. Allow? Action toast: "Machine will drive to new spot." with a Drive button. The zone changes to Confirming once Allow is pressed.
 6. Machine descending. The map zooms out to show the route, and the machine folds. Loading toast: "Machine descending..."
 7. Driving along the wire to the stop point. Loading toast: "Machine driving to new placement..."
 8. Arrived. The map zooms back into the big zone without the dim layer. The machine unfolds with the boom pointing into the roof, and the cab zone moves to where the cab is.
@@ -189,7 +189,7 @@ On the wire, zoomed in (boom telescoping):
 1. Zoomed in. The green cab zone shows where the cab is now. The wire is success green with its highlight band.
 2. Pull and drag to pan the map so the zone above the cab shows.
 3. Tap a small zone the boom can reach by telescoping straight out. It shows as Selected zone, Tapped. No destination dot, because the truck does not move.
-4. Allow. Action toast: "Machine will configure to new spot. Allow?" The zone changes to Confirming once Allow is pressed.
+4. Allow. Action toast: "Machine will configure to new spot." with a Configure button. The zone changes to Confirming once Allow is pressed.
 5. Configuring. The boom telescopes straight out with no fold, and the truck stays on the wire. Loading toast: "Configuring machine to new placement..."
 6. Done. Boom = Center extended, and the cab zone moves to the picked zone. Success toast: "Done configuring."
 
@@ -204,7 +204,7 @@ Not on the wire, zoomed in (boom telescoping):
 1. Zoomed in. The green cab zone shows where the cab is now.
 2. Pull and drag to pan the map. The roof, wire, truck and machine all move together.
 3. Tap a small zone the boom can reach by telescoping straight out. It shows as Selected zone, Tapped.
-4. Allow. Action toast: "Machine will configure to new spot. Allow?"
+4. Allow. Action toast: "Machine will configure to new spot." with a Configure button.
 5. Configuring. The zone switches to Selected zone, Confirming. The boom telescopes straight out and the truck does not move. Loading toast: "Configuring machine to new placement..."
 6. Done. The machine uses Boom = Center extended. The cab sits in the picked zone, and the green cab zone moves there. Success toast: "Done configuring."
 
@@ -217,7 +217,7 @@ Not on the wire, zoomed in (boom telescoping):
 - Unlocking is either a PIN or a physical button. The method isn't decided yet, so both are designed:
 - Option A, PIN: the PIN keypad component sits in the middle of the dimmed map. Keys are 104 x 72 with 12px gaps for gloves, and the dots fill in as digits are entered.
 - Option B, button: the Tablet unlock button drawing shows where the button is, and a Step toast says to press and hold it.
-- After unlocking, a Success toast says "Unlocked". The operator then gets the normal machine view: zoom with + and − or pinch, drag to pan, and pick a big or small zone. The LMI stack and load badge stay visible for safety. Moves work like the Pick a spot flows above, with one difference: the operator is up on the roof, so the cab comes to them. A small zone works the same (the boom reaches into it, sliding or driving first if it's out of reach). A big zone folds the machine and drives it right under the zone, then the cab rises into the big zone, at the small zone on its edge nearest the truck (Loading toast "Rising to the ledge..."). On the cab tablet, a big zone move still ends folded at the stop point.
+- After unlocking, a Success toast says "Unlocked". The operator then gets the normal machine view: zoom with + and − or pinch, drag to pan, and pick a big or small zone. The LMI stack and load badge stay visible for safety. Moves work like the Pick a spot flows above, with one difference: the operator is up on the roof, so the cab comes to them. A small zone works the same (the boom reaches into it, sliding or driving first if it's out of reach). A big zone folds the machine and drives it right under the zone, then the cab rises into the big zone, at the small zone on its edge nearest the truck (Loading toast "Machine ascending..."). On the cab tablet, a big zone move still ends folded at the stop point.
 
 Screens (in the "Pick a Spot - Dismounted HMI tablet" section):
 
@@ -265,17 +265,17 @@ Still being worked out. These notes come from the "ascend and descend physical b
 Ascend screens (in the "Ascend to Ledge Flow" section):
 
 1. Too far from the ledge: the ledge is highlighted in teal on the Drive mode view with a dashed line and an "8 ft away" pill. Warning toast: "Drive closer to the ledge."
-2. Ready: the truck is next to the ledge. A Cab height panel opens top left with a side view, a dashed "Ledge · 14 ft" line and a "0 ft of 14 ft" readout. Step toast with the new Joystick forward picture: "Push the joystick forward. The cab will rise 14 ft to the ledge."
-3. Rising: the cab moves up in the panel and the readout counts up. Loading toast: "Rising to the ledge..."
+2. Ready: the truck is next to the ledge. A Cab height panel opens top left with a side view, a dashed "Ledge · 14 ft" line and a "0 ft of 14 ft" readout. Loading toast with the Joystick forward picture: "Push the joystick forward to move. Let go of joystick to stop action or cancel." (Figma, 2026-11-29: the same joystick prompt as Pick a spot.)
+3. Rising: the cab moves up in the panel and the readout counts up. Loading toast: "Machine ascending..." with the machine-rising picture beside the joystick picture.
 4. Joystick released: the cab stops. Action toast: "Machine stopped. Push the joystick to keep rising, or cancel to go back down." with a Cancel button.
 5. Canceled: the cab goes back down. Loading toast: "Going back down..."
 6. At the ledge: the cab floor lines up with the ledge line. Success toast: "At the ledge. Switching to Operate mode."
 
 Retract screens (in the "Retract Machine Flow" section). They start in Operate mode on the wire and use the same Cab height panel, with the ground as the teal target and a "Step x of 3" label:
 
-1. Press: Step toast with the Joystick forward picture: "Push the joystick forward. The boom will fold and the cab will lower. Then you will flip the outrigger switch."
-2. Folding the boom: Loading toast "Folding the boom... Step 1 of 3".
-3. Lowering the cab: the truck on the map switches to the folded view. Loading toast "Lowering the cab... Step 2 of 3".
+1. Press: Loading toast with the Joystick forward picture: "Push the joystick forward to move. Let go of joystick to stop action or cancel."
+2. Folding the boom: Loading toast "Machine descending..." with the machine-lowering picture beside the joystick picture. The Cab height panel shows "Step 1 of 3".
+3. Lowering the cab: the truck on the map switches to the folded view. The same "Machine descending..." toast stays; the panel shows "Step 2 of 3".
 4. Retract outriggers: matches the Outrigger retract flow. The machine pauses, the Movement locked overlay covers the map, + and − are disabled, and a Warning toast with the Switch retract picture says "Retract outriggers. Flip the switch to retract before operation continues." Sound, and the switch is backlit green.
 5. Retracting outriggers: Movement locked stays on. Loading toast "Retracting outriggers..." with the Outriggers retracting picture.
 6. Successfully retracted: Movement locked clears. Success toast "Successfully retracted. Switching to Drive mode." with a sound.
@@ -295,7 +295,7 @@ Screens are in the "Inaccessible Roof Areas" section.
 - Wire around obstacles: the wire goes around bushes in a squared-off detour, matching the rest of the wire. While the truck is on the detour, reach is reduced because the base is pushed out.
 - Disabled wire: where an obstacle blocks a whole side (like a garden), the wire is disabled there. It is shown as a gap with no line (version B). A dashed gray line (version A) was tried and dropped.
 - Tapping a No access zone shows a Step toast: "Can't reach this area. This area can't be reached due to obstacles." Nothing else happens.
-- Tapping a Limited zone works like any Pick a spot move, with an Action toast that adds why: "Machine will drive to new spot. Allow? Reach is limited here. The truck has to park farther from the house."
+- Tapping a Limited zone works like any Pick a spot move, with an Action toast that adds why: "Machine will drive to new spot. Reach is limited here. The truck has to park farther from the house."
 
 ### Wire, material run, power and idle (planned)
 
@@ -322,17 +322,18 @@ Material run (screens in the "Material Run Flow" section):
 - The run starts from the Operate zone map or the Drive screen map: the operator taps the Material spot there, like a zone. The truck stays folded the whole way. While the run is going, W is its joystick, so it doesn't also drive the truck by hand.
 
 1. On the wire: the Material spot shows on the ground left of the house.
-2. Tap the Material spot: it turns teal. Action toast "Machine will drive to materials. Allow?" After Allow, a Loading toast with the joystick picture says "Push the joystick forward to move."
+2. Tap the Material spot: it turns teal. Action toast "Machine will drive to materials." with a Drive button. After Drive, a Loading toast with the joystick picture says "Push the joystick forward to move. Let go of joystick to stop action or cancel."
 3. Driving: the route along the wire to the Material spot is shown dotted. Loading toast "Machine driving to new placement...". The truck is behind the toast, so the Truck indicator shows above it.
 4. Arrived: the truck is at the Material spot. Success toast "Arrived at materials." with a sound, for 1.5 s.
 5. Loading: the operator loads the forks by hand with the joysticks. The Load badge updates (800 LB). 5a. Load too heavy: if the load is over the limit, the Overweight load flow starts (amber Load badge, Creep speed chip, Warning toast).
-6. Going back: the operator picks a spot on the roof (Action toast "Machine will drive to new spot. Allow?"), then the normal Pick a spot and Ascend flows run. The truck does not remember its last roof spot.
+6. Going back: the operator picks a spot on the roof (Action toast "Machine will drive to new spot." with a Drive button), then the normal Pick a spot and Ascend flows run. The truck does not remember its last roof spot.
 
 - A path is the wire. The truck rides any path the same way it rides the wire around the house.
+- Straight through the jogs (simulator, Hanne): on an automatic move (Pick a spot, a spot tapped on the wire, the material run), the truck doesn't trace every jog in the wire it's only passing through. The route cuts straight wherever that stays safe (at least as far from the house as the wire, clear of bushes and posts, off the steep slope), and follows the wire exactly for the first 2 m and the last 4 m so it still stops lined up with the zone. Big corners around the ends of the house stay rounded. The truck stays connected, and the maps draw the straightened route. Driving the wire by hand (W and S) still follows every corner. If a move is canceled partway through a shortcut, the truck goes back onto the wire at the nearest point.
 - Common automated paths that skip parts of the house are out of scope for now.
 - Material run: materials are always on the ground. A wire path connects the material spot to the main roof, since the truck drives it many times. The operator uses Pick a spot to send the truck to the material location.
 - Pick a spot with the joystick (reference flow with the release branch in "Pick a Spot with Joystick · On Wire (big zones)". Rolled out to all Pick a spot flows on and off the wire and the material run: each has an "After Allow · Push the joystick" screen, and every Loading toast shows the joystick picture. The dismounted tablet flows are unchanged):
-  - Tap a zone, tap Allow, then a Loading toast with the Joystick forward picture says "Push the joystick forward to move." The operator holds the joystick forward for the whole move: descending, driving the wire, ascending and any boom angling or telescoping. It is always forward, no matter which way the machine is going. Every Loading toast during the move ("Push the joystick forward to move.", "Machine descending...", "Machine driving to new placement...") shows the Joystick forward picture, as a reminder to keep holding it.
+  - Tap a zone, tap Allow, then a Loading toast with the Joystick forward picture says "Push the joystick forward to move." The operator holds the joystick forward for the whole move: descending, driving the wire, ascending and any boom angling or telescoping. It is always forward, no matter which way the machine is going. Every Loading toast during the move ("Push the joystick forward to move.", "Machine descending...", "Machine driving to new placement...", "Machine ascending...") shows the Joystick forward picture, as a reminder to keep holding it. Toast changes (Figma "Pick a spot · On wire · Far small zone", 2026-11-29): "Push the joystick forward to move." has a second line, "Let go of joystick to stop action or cancel." "Machine descending..." and "Machine ascending..." show two pictures: the machine lowering or rising (with an arrow), then the joystick. These apply to every flow that moves the machine with the joystick: Pick a spot, the material run, Ascend and Retract.
   - Why: the point is that the operator does not have to think much. On a regular boom lift the operator flips a switch for each part of the machine and keeps track of every angle and telescope while also worrying about stability and the destination. Here the mental model is just "I want to move forward," and the machine moves forward to the spot.
   - Letting go of the joystick stops the machine. An Action toast says "Machine stopped. Push the joystick to keep moving, or cancel to take full control." Canceling stops the machine right where it is and gives the operator full manual control.
   - When a move finishes, a joystick still held from it does nothing. The operator lets go first, and the next push works as normal manual control. This keeps the cab (or truck) from carrying on past the spot. It applies to every joystick move: Pick a spot, the material run, Ascend and Retract.
@@ -420,10 +421,10 @@ There are 38 toasts across the Week 10 flows. The wording is copied from your wi
 | Wire guidance | Step | Drag truck to desired location. | Remove. Goes against the tap only rule | None |  |
 | Wire guidance | Loading | Driving |  | None | Rides along |
 | Wire guidance | Success | Arrived |  | None | Continues |
-| Ascend to ledge | Loading | Machine Ascending... | Machine ascending... | None | Waits |
-| Pick a spot (boom-only moves) | Action | Machine will configure to new spot. Allow? |  | None | Taps Allow |
-| Pick a spot (on wire, small zone in another big zone) | Action | Machine will drive to new spot. Allow? | New wording for moves where the machine drives | None | Taps Allow |
-| Pick a spot (on wire, big zone) | Loading | Machine descending... |  | None | Waits |
+| Ascend to ledge | Loading | Machine Ascending... | Machine ascending... Machine-rising + joystick pictures (2026-11-29) | None | Holds the joystick |
+| Pick a spot (boom-only moves) | Action | Machine will configure to new spot. Allow? | Machine will configure to new spot. Button: Configure (2026-11-29) | None | Taps Configure |
+| Pick a spot (on wire, small zone in another big zone) | Action | Machine will drive to new spot. Allow? | Machine will drive to new spot. Button: Drive (2026-11-29) | None | Taps Drive |
+| Pick a spot (on wire, big zone) | Loading | Machine descending... | Machine-lowering + joystick pictures (2026-11-29) | None | Holds the joystick |
 | Pick a spot | Loading | Configuring machine to new placement... |  | None | Waits |
 | Pick a spot (moves where the truck drives) | Loading | Machine driving to new placement... | New wording for the driving step | None | Waits |
 | Pick a spot | Success | Done configuring. |  | None | Continues |
@@ -436,7 +437,7 @@ There are 38 toasts across the Week 10 flows. The wording is copied from your wi
 | Retract outriggers | Success | Successfully retracted. Continue operation. |  | None | Continues |
 | LMI approaching | Warning | Warning: LMI approaching limit. If extended further, you may reach LMI limit. |  | Sound + lights | Moves to a safer position |
 | LMI approaching | Success | LMI is back to a safe zone. Continue operating. |  | None | Continues |
-| LMI at limit | Action | Machine will begin reconfiguring. Allow? | Added back | Sound when sensing is done | Taps Allow |
+| LMI at limit | Action | Machine will begin reconfiguring. Allow? | Machine will begin reconfiguring. Button: Reconfigure (2026-11-29) | Sound when sensing is done | Taps Reconfigure |
 | LMI at limit | Danger | LMI % at hazardous level. Press and hold LMI button to return to a safer position. |  | Sound + lights | Presses and holds the LMI button |
 | LMI at limit | Loading | Sensing machine balance... Continue to press and hold button until sound. |  | Sound when done | Keeps holding |
 | LMI at limit | Loading | Machine reconfiguring ... | Machine reconfiguring... | None | Waits |

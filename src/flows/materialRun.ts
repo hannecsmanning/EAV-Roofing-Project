@@ -1,6 +1,6 @@
 // Material run. docs/CONTEXT.md "Material run" and Figma "Material Run Flow".
 //   1 · On the wire, the Material spot shows on the map left of the house, joined to the wire by a short branch.
-//   2 · Tap it: it turns teal. Action toast "Machine will drive to materials. Allow?" After Allow, a Loading toast
+//   2 · Tap it: it turns teal. Action toast "Machine will drive to materials." + Drive. After Drive, a Loading toast
 //       with the joystick picture: "Push the joystick forward to move."
 //   3 · Holding the joystick (W): "Machine driving to new placement..." along the house wire, then out along the branch.
 //       The route ahead shows dotted. (Raised, the machine folds first; outriggers down, it asks to retract them.)
@@ -8,9 +8,10 @@
 //   5 · The operator loads the forks (L). Too heavy: the Overweight load alert.
 //   6 · Going back is a normal Pick a spot: the truck backs down the branch, then rides the house wire.
 // The run starts from the Operate zone map and the truck stays folded the whole way.
+import { startStraight, straightTo, advanceStraight, straightWireS, clearStraight } from '../scene/straightRoute'
 import { releaseJoystickFirst } from '../keys'
 import { useSim, NO_RUN, NO_PICK } from '../store'
-import { joystickHeld, joystickPicture } from './tablet'
+import { joystickHeld, joystickPicture, pushJoystickToast } from './tablet'
 import { isDismounted } from '../store'
 import { playChime } from '../sound'
 import { BRANCH_LENGTH } from '../scene/siteLayout'
@@ -19,6 +20,7 @@ import { foldStep } from './machineControl'
 import { restrictions } from './alerts'
 import { askRetract, movementLocked } from './outriggers'
 import joystick from '../assets/hmi/toast-joystick.svg'
+import descending from '../assets/hmi/toast-machine-descending.svg'
 
 const TOAST = 'material-run'
 const SPEED = 3 // m/s, the same as Pick a spot (placeholder)
@@ -48,7 +50,7 @@ export function tapMaterialSpot() {
   if (!route) return s.showBlocked("The wire to the materials is blocked.")
   s.setPick(NO_PICK) // the Material spot is picked instead of a zone
   useSim.setState({ run: { phase: 'tapped', startS: s.wireS, way: route.way, length: route.length } })
-  s.showToast({ id: TOAST, type: 'Action', title: 'Machine will drive to materials. Allow?', action: { label: 'Allow', onPress: allow } })
+  s.showToast({ id: TOAST, type: 'Action', title: 'Machine will drive to materials.', action: { label: 'Drive', onPress: allow } })
 }
 
 function allow() {
@@ -56,8 +58,10 @@ function allow() {
   if (s.run.phase !== 'tapped') return
   speed = 0
   useSim.setState({ run: { ...s.run, phase: 'joystick' } })
+  // Plan the straightened route along the house wire to the branch (unless already on the branch).
+  if (s.branchT === null) startStraight(s.wireS, JUNCTION_S, s.run.way)
   // A dismounted tablet has no joystick: the machine just goes, and the next Loading toast shows right away.
-  if (!isDismounted(s.tablet)) s.showToast({ id: TOAST, type: 'Loading', title: 'Push the joystick forward to move.', picture: joystick })
+  if (!isDismounted(s.tablet)) s.showToast({ id: TOAST, ...pushJoystickToast() })
 }
 
 /** Before Allow: tapping a zone or zooming drops the picked Material spot. */
@@ -74,8 +78,10 @@ function setPhase(phase: 'descending' | 'driving') {
   s.showToast({
     id: TOAST,
     type: 'Loading',
-    title: phase === 'descending' ? 'Machine descending...' : 'Machine driving to new placement...',
-    picture: joystickPicture(joystick),
+    // Folding down shows the machine lowering beside the joystick (Figma 2026-11-29).
+    ...(phase === 'descending'
+      ? { title: 'Machine descending...', picture: descending, picture2: joystickPicture(joystick) }
+      : { title: 'Machine driving to new placement...', picture: joystickPicture(joystick) }),
   })
 }
 
@@ -124,16 +130,18 @@ export function tickMaterialRun(): number | null {
     return null
   }
   // Along the house wire to the branch.
-  const left = routeLength(s.wireS, JUNCTION_S, run.way)
-  if (step >= left || left < 0.01) {
+  if (!straightTo(JUNCTION_S)) startStraight(s.wireS, JUNCTION_S, run.way)
+  if (advanceStraight(step)) {
+    clearStraight()
     useSim.setState({ wireS: JUNCTION_S, branchT: 0 })
     return null
   }
-  return s.wireS + run.way * step
+  return straightWireS() ?? s.wireS
 }
 
 function arrive() {
   const s = useSim.getState()
+  clearStraight()
   // Done: a joystick still held from the move does nothing until it's let go (Hanne).
   releaseJoystickFirst()
   speed = 0

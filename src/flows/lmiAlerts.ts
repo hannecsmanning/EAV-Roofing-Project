@@ -3,7 +3,7 @@
 //     a safer position: Success "LMI is back to a safe zone." The map tints the risky zones amber.
 //   At the limit (entering the 6th light): the machine stops, the map locks ("Movement locked") and the risky zones
 //     tint red. Danger toast with the LMI button picture and a sound. The operator presses and holds the LMI button
-//     (B): "Sensing machine balance..." until a sound. Then "Machine will begin reconfiguring. Allow?" After Allow the
+//     (B): "Sensing machine balance..." until a sound. Then "Machine will begin reconfiguring." + Reconfigure. After Reconfigure the
 //     machine pulls the cab back in by itself ("Machine reconfiguring..."), then "Done configuring."
 import { useSim } from '../store'
 import { isHeld } from '../keys'
@@ -93,7 +93,7 @@ export function tickLmi(dt: number) {
       if (sensed >= SENSING_S) {
         setAlert('allow')
         playChime('success')
-        toast({ type: 'Action', title: 'Machine will begin reconfiguring. Allow?', action: { label: 'Allow', onPress: allow } })
+        toast({ type: 'Action', title: 'Machine will begin reconfiguring.', action: { label: 'Reconfigure', onPress: allow } })
       }
       return
     case 'reconfiguring': {

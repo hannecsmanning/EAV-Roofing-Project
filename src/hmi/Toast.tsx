@@ -1,5 +1,5 @@
 // Figma: "Toast" component (node 40000014:1961). One toast for every bottom-of-screen message.
-//   Action  = teal bar + Allow button: the operator must approve.
+//   Action  = teal bar + a button named for what happens (Drive, Configure): the operator must approve.
 //   Step    = teal bar: a heads up.
 //   Loading = moving teal stripes: the machine is busy, keep working.
 //   Success = green: it worked.
@@ -11,7 +11,7 @@ import { useSim } from '../store'
 import warningIcon from '../assets/hmi/toast-warning.svg'
 import dangerIcon from '../assets/hmi/toast-danger.svg'
 
-export function Toast({ type, title, message, action, picture, className = '' }: ToastData & { className?: string }) {
+export function Toast({ type, title, message, action, picture, picture2, className = '' }: ToastData & { className?: string }) {
   const icon = type === 'Warning' ? warningIcon : type === 'Danger' ? dangerIcon : null
   return (
     <div className={`hmi-toast hmi-toast--${type.toLowerCase()} ${className}`} role={type === 'Danger' || type === 'Warning' ? 'alert' : 'status'}>
@@ -21,10 +21,13 @@ export function Toast({ type, title, message, action, picture, className = '' }:
         {title && <p className="hmi-toast__title">{title}</p>}
         {message && <p className="hmi-toast__message">{message}</p>}
       </div>
-      {picture && (
-        <div className="hmi-toast__picture">
-          <img src={picture} width={160} height={128} alt="" />
-        </div>
+      {[picture, picture2].map(
+        (pic, i) =>
+          pic && (
+            <div key={i} className="hmi-toast__picture">
+              <img src={pic} width={160} height={128} alt="" />
+            </div>
+          ),
       )}
       {action && (
         <button type="button" className="hmi-toast__button" onClick={action.onPress}>

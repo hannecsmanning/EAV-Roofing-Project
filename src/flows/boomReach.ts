@@ -1,4 +1,4 @@
-// Moving the boom by itself so the cab sits in a picked zone (Pick a spot: "Rising to the ledge...",
+// Moving the boom by itself so the cab sits in a picked zone (Pick a spot: "Machine ascending...",
 // "Configuring machine to new placement..."). docs/CONTEXT.md "Pick a spot and the wire".
 // The cab ends up resting on the roof, in the middle of the zone, facing out along the boom.
 // The path: up to travel height first, across at that height, then down onto the roof, so it never cuts through

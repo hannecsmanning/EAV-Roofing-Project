@@ -2,14 +2,14 @@
 // Figma "Ascend to Ledge Flow" and "Retract Machine Flow".
 //
 // Ascend: pressing the button is the confirmation. If the truck isn't right next to the ledge: Warning toast
-//   "Drive closer to the ledge." with the distance on the map. Otherwise: "Push the joystick forward." Holding the
+//   "Drive closer to the ledge." with the distance on the map. Otherwise: "Push the joystick forward to move." Holding the
 //   joystick (W) raises the cab straight up beside the ledge, to the ledge height the machine senses. Letting go stops
 //   it and asks to cancel; canceling sends the cab back down. At the ledge: "At the ledge." and Operate mode.
 //   On the wire, the truck stays connected while ascending (Hanne, 2026-11-26).
 // Retract: same rules. The boom folds, then the cab lowers, while the joystick is held. Letting go asks to cancel;
 //   canceling stops right there with full manual control. Done: "Successfully retracted." and Drive mode.
 //   With the outriggers down, step 3 asks for the outrigger switch (Figma "Retract Machine Flow" 4-6).
-import { useSim, type LiftPhase, type LiftFlow, type LiftWarning } from '../store'
+import { useSim, type LiftPhase, type LiftFlow, type LiftWarning, type ToastData } from '../store'
 import { isHeld, releaseJoystickFirst } from '../keys'
 import { MACHINE, MACHINE_SCALE, FOLDED_TIP, TURRET, CAB_HALF, cabFromTip } from '../scene/machineSpec'
 import {
@@ -20,6 +20,9 @@ import { solvePose, moveToward, foldStep, cabWorld, cabCenter } from './machineC
 import { cabSpeed } from './alerts'
 import { askRetract, movementLocked } from './outriggers'
 import joystick from '../assets/hmi/toast-joystick.svg'
+import descending from '../assets/hmi/toast-machine-descending.svg'
+import ascending from '../assets/hmi/toast-machine-ascending.svg'
+import { pushJoystickToast } from './tablet'
 
 const TOAST = 'lift'
 const CAB_SPEED = 0.8 // real meters per second (same as manual control)
@@ -177,7 +180,7 @@ export function pressAscend() {
     toast({ type: 'Warning', title: 'Load is over the limit.', message: 'It is less stable up high. Push the joystick to continue.', picture: joystick })
   } else {
     set('ascend', 'ready')
-    toast({ type: 'Step', title: 'Push the joystick forward.', message: `The cab will rise ${toFeet(LEDGE_HEIGHT_M)} ft to the ledge.`, picture: joystick })
+    toast(pushJoystickToast())
   }
 }
 
@@ -200,14 +203,7 @@ export function pressRetract() {
     return
   }
   set('retract', 'ready')
-  toast({
-    type: 'Step',
-    title: 'Push the joystick forward.',
-    message: legsDown
-      ? 'The boom will fold and the cab will lower. Then you will flip the outrigger switch.'
-      : 'The boom will fold and the cab will lower.',
-    picture: joystick,
-  })
+  toast(pushJoystickToast())
 }
 
 /** Cancel, from the "Machine stopped." toast. */
@@ -264,7 +260,7 @@ export function tickLift(dt: number) {
   if (phase === 'ready' || phase === 'stopped') {
     if (!held) return
     set(flow, 'moving')
-    toast({ type: 'Loading', title: movingTitle(flow), picture: joystick })
+    toast(movingToast(flow))
     return
   }
 
@@ -325,16 +321,12 @@ export function tickLift(dt: number) {
       }
       if (room <= CONTACT_M) return
     }
-    const before = retractStep()
     if (foldStep(Math.min(dt, 0.1))) {
       // Step 3: the outriggers come up last, so the machine stays steady the longest.
       if (s.outriggers.state === 'down') {
         set('retract', 'outriggers')
         askRetract('lift')
       } else finishRetract()
-    } else if (retractStep() !== before) {
-      // Step 1 (folding the boom) → step 2 (lowering the cab): the toast follows.
-      toast({ type: 'Loading', title: movingTitle('retract'), picture: joystick })
     }
   }
 }
@@ -348,10 +340,11 @@ function finishRetract() {
   endLater(DONE_MS)
 }
 
-/** The Loading toast while the joystick is held. */
-function movingTitle(flow: LiftFlow) {
-  if (flow === 'ascend') return 'Rising to the ledge...'
-  return retractStep() === 1 ? 'Folding the boom...' : 'Lowering the cab...'
+/** The Loading toast while the joystick is held: the machine going up or down beside the joystick (Figma 2026-11-29). */
+function movingToast(flow: LiftFlow): ToastData {
+  return flow === 'ascend'
+    ? { type: 'Loading', title: 'Machine ascending...', picture: ascending, picture2: joystick }
+    : { type: 'Loading', title: 'Machine descending...', picture: descending, picture2: joystick }
 }
 
 /** For the cab height panel: which retract step the boom is on. */

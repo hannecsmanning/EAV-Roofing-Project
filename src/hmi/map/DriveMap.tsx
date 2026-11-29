@@ -1,5 +1,6 @@
 // The Drive screen map. The truck icon stays put and the map moves and turns under it,
 // so the truck always points up (like the Figma Drive frame).
+import { straightParts } from '../../scene/straightRoute'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useSim } from '../../store'
 import { MapContents, DRIVE_PX_PER_M, DRIVE_ICON_SCALE, ICON_AHEAD_M, viewTransform, toScreen, type View } from './MapContents'
@@ -37,6 +38,9 @@ const pickedSpot = (p: PickState) => (p.branchTo !== null ? branchPoints(p.branc
 
 /** The route still ahead of the truck, and the part already driven (Pick a spot route look). */
 function routeParts(p: PickState, wireS: number, branchT: number | null) {
+  // On the house wire with a straightened route (Hanne: straight through the jogs): draw that route.
+  const straight = branchT === null ? straightParts() : null
+  if (straight) return { ahead: straight.ahead.concat(p.branchTo !== null ? branchPoints(0, p.branchTo) : []), driven: straight.driven }
   const toDest = (from: number) => routePoints(from, p.way, routeLength(from, p.destS, p.way))
   let ahead: { x: number; z: number }[]
   if (branchT !== null) {

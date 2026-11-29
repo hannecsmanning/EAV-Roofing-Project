@@ -85,6 +85,7 @@ body { font-family: var(--font-words); color: var(--text-primary); background: #
 .toast-gallery h1 { margin: 0 0 var(--spacing-lg); }
 .toast-gallery__grid { display: grid; grid-template-columns: repeat(3, 1280px); gap: var(--spacing-xl); zoom: 0.45; }
 .toast-gallery__label { margin: 0; font-size: 40px; font-weight: 700; }
+.toast-gallery__flow { display: flex; flex-direction: column; gap: var(--spacing-xl); width: 1108px; zoom: 0.6; }
 
 /* Amber warning for a blocked action (placeholder look, using the warning tokens) */
 .context-prompt--warning {

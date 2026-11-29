@@ -108,7 +108,9 @@ export type ToastData = {
   message?: string
   /** Optional picture on the right (240 x 152 frame), like the joystick. */
   picture?: string
-  /** Action toasts: the button label (usually "Allow") and what it does. */
+  /** A second picture to the right of the first (Figma "Picture 2"): the joystick beside the machine moving. */
+  picture2?: string
+  /** Action toasts: the button label, named for what happens ("Drive", "Configure"), and what it does. */
   action?: { label: string; onPress: () => void }
 }
 
