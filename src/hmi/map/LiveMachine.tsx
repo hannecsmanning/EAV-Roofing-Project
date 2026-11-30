@@ -4,8 +4,8 @@
 // Drawn in the machine's own units (the renders' size); the caller places it with machineTransform().
 import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { color } from '../../tokens/tokens'
-import { MACHINE_SCALE, MACHINE_DESIGN, TURRET, CAB_HALF, fromBack, type MachinePose } from '../../scene/machineSpec'
-import { cabCenter } from '../../flows/machineControl'
+import { MACHINE_SCALE, MACHINE_DESIGN, CAB_HALF, fromBack, type MachinePose } from '../../scene/machineSpec'
+import { cabCenter, boomPlan } from '../../flows/machineControl'
 
 const W = MACHINE_DESIGN.width
 const BOOM_W = 0.42
@@ -18,20 +18,25 @@ export const machineTransform = (x: number, z: number, heading: number) =>
 export type LiveMachineHandle = { update: (tip: { x: number; y: number; z: number }, pose: MachinePose) => void }
 
 export const LiveMachine = forwardRef<LiveMachineHandle, { gRef: React.Ref<SVGGElement> }>(function LiveMachine({ gRef }, ref) {
-  const boom = useRef<SVGRectElement>(null)
+  const lower = useRef<SVGLineElement>(null)
+  const upper = useRef<SVGLineElement>(null)
   const cab = useRef<SVGGElement>(null)
 
   useImperativeHandle(ref, () => ({
     update(tip, pose) {
-      // Boom: a bar from the turret to the tip, seen from above.
-      const dx = tip.x - TURRET.x
-      const dz = tip.z - TURRET.z
-      const len = Math.hypot(dx, dz)
-      boom.current?.setAttribute('width', String(len))
-      boom.current?.setAttribute('transform', `translate(${TURRET.x} ${TURRET.z}) rotate(${rad2deg(Math.atan2(dz, dx))})`)
-      // Cab: at its real spot, turned with the turret.
+      // Boom, seen from above: the lower boom from its hinge back to the elbow, the upper boom from there to the tip.
+      const b = boomPlan(tip, pose)
+      const line = (el: SVGLineElement | null, a: { x: number; z: number }, z: { x: number; z: number }) => {
+        el?.setAttribute('x1', String(a.x))
+        el?.setAttribute('y1', String(a.z))
+        el?.setAttribute('x2', String(z.x))
+        el?.setAttribute('y2', String(z.z))
+      }
+      line(lower.current, b.hinge, b.elbow)
+      line(upper.current, b.elbow, b.tip)
+      // Cab: at its real spot, always facing the truck's way.
       const c = cabCenter(tip, pose)
-      cab.current?.setAttribute('transform', `translate(${c.x} ${c.z}) rotate(${-rad2deg(pose.turretYaw)})`)
+      cab.current?.setAttribute('transform', `translate(${c.x} ${c.z})`)
     },
   }))
 
@@ -41,9 +46,10 @@ export const LiveMachine = forwardRef<LiveMachineHandle, { gRef: React.Ref<SVGGE
       <rect x={-(W - 0.3) / 2} y={fromBack(5.9)} width={W - 0.3} height={2.4} fill={color.interactiveAction} opacity={0.5} rx={0.1} />
       <rect x={-W / 2} y={fromBack(3.5)} width={W} height={3.5} fill={color.interactiveAction} rx={0.35} />
       {/* Rounded turret cover */}
-      <rect x={-W / 2 + 0.1} y={fromBack(3.35)} width={W - 0.2} height={3.3} fill={color.interactiveFocus} rx={0.5} />
-      {/* Boom (width and angle set from the pose) */}
-      <rect ref={boom} x={0} y={-BOOM_W / 2} height={BOOM_W} fill={color.interactiveAction} stroke={color.surfaceCanvas} strokeWidth={0.06} />
+      <rect x={-W / 2 + 0.1} y={fromBack(3.35)} width={W - 0.2} height={4.1} fill={color.interactiveFocus} rx={0.5} />
+      {/* Boom (ends set from the pose): lower boom under, upper boom over */}
+      <line ref={lower} stroke={color.interactiveFocus} strokeWidth={BOOM_W} strokeLinecap="round" />
+      <line ref={upper} stroke={color.interactiveAction} strokeWidth={BOOM_W} strokeLinecap="round" />
       {/* Cab with its roof, and the forks out front */}
       <g ref={cab}>
         {[-0.4, 0.4].map((x) => (

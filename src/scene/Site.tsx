@@ -4,25 +4,31 @@ import { Html } from '@react-three/drei'
 import { color, scene, space, radius, font } from '../tokens/tokens'
 import {
   HOUSE, ROOF_OUTLINE, WALL_OUTLINE, OBSTACLES, MATERIAL_SPOT, LOADS, MAX_LOAD_LB,
-  groundHeight, type Obstacle, type Load,
+  groundHeight, groundTiltDeg, MAX_TILT_DEG, type Obstacle, type Load,
 } from './siteLayout'
 import { isInside, squareDistance } from './roofShape'
 import { useSim } from '../store'
 import { toonGradient, roofGradient, grassPattern, shinglePattern, sidingPattern, SHINGLE_TILE_M } from './look'
 import { HouseDetails } from './HouseDetails'
 import { Nature } from './Nature'
+import { Pond } from './Pond'
 
 // Step 1 of the Simulator plan: the 3D map. Simple shapes, in a soft toy-like autumn look (look.ts, Nature.tsx).
+
+const smoothstep = (a: number, b: number, t: number) => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)))
+  return k * k * (3 - 2 * k)
+}
 
 const Toon = ({ c, ...rest }: { c: string } & Partial<THREE.MeshToonMaterialParameters>) => (
   <meshToonMaterial color={c} gradientMap={toonGradient} {...rest} />
 )
 
-// ---------- Ground with the steep slope ----------
+// ---------- Ground: gentle swells, steep spots and the pond ----------
 function Ground() {
   const geometry = useMemo(() => {
     const size = 200
-    const g = new THREE.PlaneGeometry(size, size, 200, 200)
+    const g = new THREE.PlaneGeometry(size, size, 280, 280)
     g.rotateX(-Math.PI / 2)
     const pos = g.attributes.position
     const colors: number[] = []
@@ -33,8 +39,8 @@ function Ground() {
       const z = pos.getZ(i)
       const y = groundHeight(x, z)
       pos.setY(i, y)
-      // Tint the bank a little darker so it reads as a slope.
-      const c = Math.abs(y) > 0.05 ? steep : flat
+      // Steeper ground is tinted a little darker, so banks and steep spots read as slopes. Gentle swells stay plain.
+      const c = flat.clone().lerp(steep, smoothstep(3, MAX_TILT_DEG, groundTiltDeg(x, z)))
       colors.push(c.r, c.g, c.b)
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
@@ -343,6 +349,7 @@ export function Site() {
       <MaterialSpot />
       <Loads />
       <Nature />
+      <Pond />
     </>
   )
 }

@@ -33,6 +33,13 @@ export const heat = {
   hot: '#c7401a',
 } as const
 
+// Steep ground on the HMI map (Hanne, 2026-11-29): soft gray terrain shading like the objects, darker where the
+// ground is lowest and lighter where it's highest. Not in Figma yet. The heat colors above warm it up on approach.
+export const terrain = {
+  low: '#8c8c8c',
+  high: '#e6e6e6',
+} as const
+
 // 3D world colors. Not in Figma yet: a warm autumn palette, toned down so it reads less like a video game
 // (Figma "References for Environment in the simulator": Animal Crossing adjacent, fewer objects, softer colors).
 export const scene = {
@@ -61,6 +68,15 @@ export const scene = {
   chimneyCap: '#6f4b3d',
   vent: '#8f8f8a',
   ventCap: '#6e6f6b',
+  // Pond: a soft teal that the reflections of the sky and trees mix into
+  water: '#8fb8b4',
+  lilyPad: '#7f9a4e', // soft olive green, like the bushes and leaves
+  lilyPadDark: '#6b8442',
+  lotusPetal: '#f2b8b0', // warm blush pink
+  lotusPetalInner: '#f8ddd5',
+  lotusCenter: '#ecd27a', // the same warm yellow as the flowers
+  koiOrange: '#e5793f',
+  koiWhite: '#f6efe4',
   // Plants
   bush: '#8c8f4f',
   bushDark: '#767c43',

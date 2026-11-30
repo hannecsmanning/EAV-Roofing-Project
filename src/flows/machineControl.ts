@@ -6,14 +6,17 @@
 //   - The cab first lifts straight up off the deck before it can move forward or sideways, and comes back
 //     over the deck before it can settle down onto it.
 //   - The cab can rest on the roof but not go into it or the walls.
-//   - Limits: turret 90° each way (+5° slack), telescope 5.5 m, reach 6 m, cab floor up to 7 m.
+//   - Limits: turret a full 90° each way, telescope 7.5 m, reach 8 m, cab floor up to 12 m (the ridge).
+//   - A / D at the edge of the boom's reach keep swinging the boom around in an arc, so the turnstile can turn all
+//     the way to 90° by hand (Hanne, 2026-11-29).
+//   - The cab always faces the truck's way; the jib swings it to the building side of the boom tip.
 import { useSim, type Spot } from '../store'
 import { isHeld } from '../keys'
 import {
-  MACHINE_SCALE, FOLDED, FOLDED_TIP, TURRET, HINGE_BACK, LOWER_BOOM, UPPER_BOOM, CAB_HALF, LIMITS, JIB_SWING_HEIGHT, cabFromTip,
+  MACHINE_SCALE, FOLDED, FOLDED_TIP, TURRET, BOOM_SIDE, LOWER_HINGE, LOWER_BOOM, UPPER_BOOM, CAB_HALF, LIMITS, cabFromTip, jibForYaw, jibDrop, JIB,
   type MachinePose,
 } from '../scene/machineSpec'
-import { groundHeight, houseHeightAt } from '../scene/siteLayout'
+import { groundHeight, houseHeightAt, HOUSE } from '../scene/siteLayout'
 import { zoneAt, sameZone } from '../scene/zones'
 import { cabSpeed } from './alerts'
 import { lmiFrac, DEPLOY_FRAC, LIMIT_FRAC } from './lmi'
@@ -26,53 +29,173 @@ type Vec = { x: number; y: number; z: number }
 const CAB_SPEED = 0.8
 const EPS = 0.02
 
+/** Which way the turnstile has to face for the boom tip to be at (dx, dz) from its turning point, and how far forward
+ *  along the boom the tip is. The boom lies BOOM_SIDE to the right of the turning point, so the two aren't in line. */
+function aimTurret(dx: number, dz: number) {
+  const r = Math.hypot(dx, dz)
+  if (r <= BOOM_SIDE + 1e-6) return null
+  const u = Math.sqrt(r * r - BOOM_SIDE * BOOM_SIDE)
+  return { yaw: Math.atan2(-dx, -dz) + Math.atan2(BOOM_SIDE, u), u, r }
+}
+
 /**
  * Inverse kinematics: the pose that puts the boom tip at `tip` (model units), or null if the machine can't.
- * The booms bend at the knuckle like an elbow pointing up; the upper boom telescopes only when the two booms
- * together aren't long enough.
+ * Z-fold (Figma "Machine References"): the lower boom tips up and back from its hinge to the elbow (up to about 60°),
+ * and the upper boom reaches from the elbow forward to the tip, telescoping to make up the rest.
  */
 export function solvePose(tip: Vec, prevYaw: number): MachinePose | null {
-  const dx = tip.x - TURRET.x
-  const dy = tip.y - TURRET.y
-  const dz = tip.z - TURRET.z
-  const r = Math.hypot(dx, dz)
-  // The boom points along (-sin yaw, -cos yaw) on the ground.
-  const turretYaw = r > 0.2 ? Math.atan2(-dx, -dz) : prevYaw
-  // The lower boom hinges behind the turning point (at the back of the housing), in line with the boom.
-  const rh = r + HINGE_BACK
-  const d = Math.hypot(rh, dy)
-  const reach = LOWER_BOOM + UPPER_BOOM
-  let lower: number
-  let upper: number
-  let extend = 0
-  if (d >= reach) {
-    lower = upper = Math.atan2(dy, rh)
-    extend = d - reach
-  } else {
-    const c = (LOWER_BOOM ** 2 + d ** 2 - UPPER_BOOM ** 2) / (2 * LOWER_BOOM * d)
-    lower = Math.atan2(dy, rh) + Math.acos(Math.max(-1, Math.min(1, c)))
-    upper = Math.atan2(dy - LOWER_BOOM * Math.sin(lower), rh - LOWER_BOOM * Math.cos(lower))
+  const aim = aimTurret(tip.x - TURRET.x, tip.z - TURRET.z)
+  if (!aim) return null
+  const turretYaw = aim.r > 0.2 ? aim.yaw : prevYaw
+  // In the boom's own plane: u forward from the turning point, y up.
+  const H = { u: LOWER_HINGE.u, y: LOWER_HINGE.y }
+  const T = { u: aim.u, y: tip.y }
+  const du = T.u - H.u
+  const dy = T.y - H.y
+  const d = Math.hypot(du, dy)
+  if (d < 1e-9) return null
+  // The lower boom can sit at many angles; the upper boom telescopes to make up the rest. Pick the angle that puts the
+  // upper boom at the roof's own pitch, so telescoping slides the cab up along the roof (Hanne, 2026-11-29). When
+  // that isn't possible (low down near the deck, say), take the workable angle that comes closest.
+  const want = (HOUSE.pitchDeg * Math.PI) / 180
+  const elbowAt = (t: number) => ({ u: H.u - LOWER_BOOM * Math.cos(t), y: H.y + LOWER_BOOM * Math.sin(t) })
+  const angleOf = (e: { u: number; y: number }) => Math.atan2(e.y - H.y, H.u - e.u)
+  const candidates: number[] = [LIMITS.lowerMin, LIMITS.lowerMax]
+  // Upper boom exactly at the roof's pitch: the elbow is on a line back down from the tip at that slope.
+  {
+    const cu = Math.cos(want)
+    const cy = Math.sin(want)
+    // |T - t·(cu, cy) - H| = LOWER_BOOM, solved for t (how long the upper boom is).
+    const b2 = -2 * (du * cu + dy * cy)
+    const c2 = d * d - LOWER_BOOM ** 2
+    const disc = b2 * b2 - 4 * c2
+    if (disc >= 0) for (const t of [(-b2 + Math.sqrt(disc)) / 2, (-b2 - Math.sqrt(disc)) / 2]) if (t > 0) candidates.push(angleOf({ u: T.u - t * cu, y: T.y - t * cy }))
   }
-  // The jib swings the cab out in front of the tip as it lifts off the deck.
-  const jib = Math.max(0, Math.min(1, (tip.y - FOLDED_TIP.y) / JIB_SWING_HEIGHT))
-  const pose = { turretYaw, lowerPitch: lower, upperPitch: upper - lower, extend, jib }
+  // The upper boom at its shortest (no telescope): where the elbow can be.
+  if (d >= Math.abs(UPPER_BOOM - LOWER_BOOM) - 1e-9 && d <= LOWER_BOOM + UPPER_BOOM) {
+    const a = (LOWER_BOOM ** 2 - UPPER_BOOM ** 2 + d * d) / (2 * d)
+    const h = Math.sqrt(Math.max(0, LOWER_BOOM ** 2 - a * a))
+    const pu = H.u + (a * du) / d
+    const py = H.y + (a * dy) / d
+    candidates.push(angleOf({ u: pu - (h * dy) / d, y: py + (h * du) / d }), angleOf({ u: pu + (h * dy) / d, y: py - (h * du) / d }))
+  }
+  let lower = NaN
+  let best = Infinity
+  for (const t of candidates) {
+    if (!(t >= LIMITS.lowerMin - 1e-6 && t <= LIMITS.lowerMax + 1e-6)) continue
+    const e = elbowAt(t)
+    const len = Math.hypot(T.u - e.u, T.y - e.y)
+    if (len < UPPER_BOOM - 1e-6 || len - UPPER_BOOM > LIMITS.extendMax) continue
+    const pitch = Math.atan2(T.y - e.y, T.u - e.u)
+    if (pitch < LIMITS.upperMin || pitch > LIMITS.upperMax) continue
+    const score = Math.abs(pitch - want) + (len - UPPER_BOOM) * 1e-3
+    if (score < best) [best, lower] = [score, Math.min(LIMITS.lowerMax, Math.max(LIMITS.lowerMin, t))]
+  }
+  if (Number.isNaN(lower)) return null
+  const E = { u: H.u - LOWER_BOOM * Math.cos(lower), y: H.y + LOWER_BOOM * Math.sin(lower) }
+  const upperLen = Math.hypot(T.u - E.u, T.y - E.y)
+  const pose: MachinePose = {
+    turretYaw,
+    lowerPitch: lower,
+    upperPitch: Math.atan2(T.y - E.y, T.u - E.u),
+    extend: Math.max(0, upperLen - UPPER_BOOM),
+    jib: jibForYaw(turretYaw),
+  }
   const ok =
+    upperLen >= UPPER_BOOM - 1e-6 &&
     Math.abs(pose.turretYaw) <= LIMITS.turret + 1e-6 &&
     pose.lowerPitch >= LIMITS.lowerMin - 1e-6 &&
-    pose.lowerPitch <= LIMITS.lowerMax &&
-    pose.upperPitch >= LIMITS.upperRelMin &&
-    pose.upperPitch <= LIMITS.upperRelMax &&
+    pose.lowerPitch <= LIMITS.lowerMax + 1e-9 &&
+    pose.upperPitch >= LIMITS.upperMin &&
+    pose.upperPitch <= LIMITS.upperMax &&
     pose.extend <= LIMITS.extendMax &&
-    r <= LIMITS.reachMax
+    aim.r <= LIMITS.reachMax
   return ok ? pose : null
 }
 
-/** The cab floor's middle for a boom tip and turret angle, in model units. */
+/** The cab floor's middle for a boom tip, in model units. The cab never turns: it always faces the truck's way. */
 export function cabCenter(tip: Vec, pose: MachinePose): Vec {
-  const o = cabFromTip(pose.jib)
+  const o = cabFromTip(pose.jib, tip.y)
+  return { x: tip.x + o.x, y: tip.y + o.y, z: tip.z + o.z }
+}
+
+/** Where the boom tip has to be for the cab floor's middle to be at `cab` (model units). The jib's swing depends on
+ *  which way the boom turns, so this looks along the whole swing (left, in front, right) for the one that agrees. */
+export function tipForCab(cab: Vec): Vec {
+  // The tip's height: the jib angles down more the lower the tip is, so find the height where it works out.
+  let lo = cab.y
+  let hi = cab.y + JIB.length + 0.1
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (mid - jibDrop(mid) < cab.y) lo = mid
+    else hi = mid
+  }
+  const tipY = (lo + hi) / 2
+  let best = { tip: cab, err: Infinity }
+  for (let i = 0; i <= 100; i++) {
+    const jib = -1 + i / 50
+    const o = cabFromTip(jib, tipY)
+    const tip = { x: cab.x - o.x, y: cab.y - o.y, z: cab.z - o.z }
+    const aim = aimTurret(tip.x - TURRET.x, tip.z - TURRET.z)
+    if (!aim) continue
+    // Prefer the cab on its usual side (left) when both work.
+    const err = Math.abs(jibForYaw(aim.yaw) - jib) + (jib + 1) * 1e-4
+    if (err < best.err) best = { tip, err }
+  }
+  return best.tip
+}
+
+/** The tip and pose that put the cab floor's middle at `cab`, or null if the machine can't (checked: the cab really
+ *  lands there, with the jib on the side the boom's turn gives it). */
+export function poseForCab(cab: Vec): { tip: Vec; pose: MachinePose } | null {
+  const tip = tipForCab(cab)
+  const pose = solvePose(tip, 0)
+  if (!pose) return null
+  const c = cabCenter(tip, pose)
+  return Math.hypot(c.x - cab.x, c.y - cab.y, c.z - cab.z) < 0.03 ? { tip, pose } : null
+}
+
+/** The tip in the boom's own terms: which way the turnstile faces, how far forward along the boom, and how high. */
+export function tipPolar(tip: Vec) {
+  const aim = aimTurret(tip.x - TURRET.x, tip.z - TURRET.z)
+  return aim ? { yaw: aim.yaw, u: aim.u, y: tip.y } : null
+}
+/** The tip for a turnstile angle, a distance forward along the boom, and a height. */
+export function tipFromPolar(yaw: number, u: number, y: number): Vec {
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  return { x: TURRET.x + BOOM_SIDE * c - u * s, y, z: TURRET.z - BOOM_SIDE * s - u * c }
+}
+
+/**
+ * Move the tip a step toward `target` by turning the turnstile, reaching in or out, and rising together, so the boom
+ * swings around in an arc instead of cutting across. Returns true on arrival.
+ */
+export function arcToward(target: Vec, dist: number) {
+  const { machineTip: tip, machinePose: pose } = useSim.getState()
+  const a = tipPolar(tip)
+  const b = tipPolar(target)
+  if (!a || !b) return moveToward(target, dist)
+  const len = Math.hypot(b.u - a.u, b.y - a.y, ((a.u + b.u) / 2) * (b.yaw - a.yaw))
+  if (len <= dist) {
+    const p = solvePose(target, pose.turretYaw)
+    if (p) setTip({ ...target }, p)
+    return true
+  }
+  const f = dist / len
+  const next = tipFromPolar(a.yaw + (b.yaw - a.yaw) * f, a.u + (b.u - a.u) * f, a.y + (b.y - a.y) * f)
+  const p = solvePose(next, pose.turretYaw)
+  if (p) setTip(next, p)
+  return false
+}
+
+/** The lower boom hinge, elbow and tip, seen from above (model units), for the map. */
+export function boomPlan(tip: Vec, pose: MachinePose) {
   const c = Math.cos(pose.turretYaw)
   const s = Math.sin(pose.turretYaw)
-  return { x: tip.x + o.x * c + o.z * s, y: tip.y + o.y, z: tip.z - o.x * s + o.z * c }
+  // A point `u` forward along the boom, in the turnstile's directions → the machine's.
+  const at = (u: number) => ({ x: TURRET.x + BOOM_SIDE * c - u * s, z: TURRET.z - BOOM_SIDE * s - u * c })
+  return { hinge: at(LOWER_HINGE.u), elbow: at(LOWER_HINGE.u - LOWER_BOOM * Math.cos(pose.lowerPitch)), tip: { x: tip.x, z: tip.z } }
 }
 
 /** A model point → the world, for a truck at `truck` facing `heading`. */
@@ -100,14 +223,11 @@ const overDeck = (tip: Vec) => Math.abs(tip.x - FOLDED_TIP.x) < EPS && Math.abs(
 /** How far the cab floor (middle or any corner) is below the roof surface, in meters. 0 = clear of the house. */
 function roofDepth(tip: Vec, pose: MachinePose, truck: Spot, heading: number) {
   const center = cabCenter(tip, pose)
-  const c = Math.cos(pose.turretYaw)
-  const s = Math.sin(pose.turretYaw)
   let depth = 0
   for (const [ax, az] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const lx = ax * CAB_HALF.x
-    const lz = az * CAB_HALF.z
-    const p = toWorld({ x: center.x + lx * c + lz * s, y: center.y, z: center.z - lx * s + lz * c }, truck, heading)
-    depth = Math.max(depth, houseHeightAt(p.x, p.z) - p.y)
+    const p = toWorld({ x: center.x + ax * CAB_HALF.x, y: center.y, z: center.z + az * CAB_HALF.z }, truck, heading)
+    const roof = houseHeightAt(p.x, p.z)
+    if (roof > 0) depth = Math.max(depth, roof - p.y) // only real roof counts (0 = open sky; the ground can dip below it)
   }
   return depth
 }
@@ -159,7 +279,17 @@ function tryMove(dx: number, dy: number, dz: number) {
       next.z = FOLDED_TIP.z
     }
     if (next.y < FOLDED_TIP.y) next.y = FOLDED_TIP.y
-    const p = solvePose(next, curPose.turretYaw)
+    let p = solvePose(next, curPose.turretYaw)
+    // Sideways at the edge of the boom's reach: swing around the turnstile instead, at the same distance, until it's
+    // turned a full 90°.
+    if (!p && step.x) {
+      const arc = swingAround(cur, step.x)
+      if (arc) {
+        next.x = arc.x
+        next.z = arc.z
+        p = solvePose(next, curPose.turretYaw)
+      }
+    }
     const why = p ? blockedReason(next, p, truck, truckHeading, roofDepth(cur, curPose, truck, truckHeading)) : 'The boom can\'t reach any further.'
     if (why) reason = why
     if (p && !why) {
@@ -186,6 +316,20 @@ function tryMove(dx: number, dy: number, dz: number) {
   else if (reason) useSim.getState().showBlocked(reason)
 }
 
+/** The tip moved `dx` (model units, + = right) along a circle around the turnstile, keeping its distance. Null if
+ *  that would turn the turnstile past its limit. */
+function swingAround(tip: Vec, dx: number): Vec | null {
+  const ox = tip.x - TURRET.x
+  const oz = tip.z - TURRET.z
+  const r = Math.hypot(ox, oz)
+  if (r < 0.5) return null
+  // Turning left (+ yaw) moves a tip in front of the machine to the left.
+  const a = Math.atan2(-ox, -oz) - dx / r
+  const next = { x: TURRET.x - r * Math.sin(a), y: tip.y, z: TURRET.z - r * Math.cos(a) }
+  const aim = solvePose(next, 0)
+  return aim ? next : null
+}
+
 /** Move the tip straight toward a target point (used to fold the machine on its own). Returns true on arrival. */
 export function moveToward(target: Vec, dist: number) {
   const { machineTip: tip, machinePose: pose } = useSim.getState()
@@ -209,7 +353,8 @@ export function foldStep(dt: number): boolean {
   const dist = (cabSpeed(CAB_SPEED) / MACHINE_SCALE) * dt
   const safeY = Math.max(tip.y, FOLDED_TIP.y + LIMITS.liftFirst + 0.1)
   if (!overDeck(tip)) {
-    moveToward({ x: FOLDED_TIP.x, y: safeY, z: FOLDED_TIP.z }, dist)
+    // Swing back around over the deck in an arc (a straight line could cut through where the boom can't reach).
+    arcToward({ x: FOLDED_TIP.x, y: safeY, z: FOLDED_TIP.z }, dist)
     return false
   }
   return moveToward({ ...FOLDED_TIP }, dist) && !useSim.getState().machineRaised

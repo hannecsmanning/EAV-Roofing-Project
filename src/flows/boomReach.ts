@@ -4,10 +4,10 @@
 // The path: up to travel height first, across at that height, then down onto the roof, so it never cuts through
 // the roof. It obeys the same limits as moving the boom by hand, including the outriggers and LMI.
 import { useSim, type Spot } from '../store'
-import { MACHINE_SCALE, TURRET, FOLDED_TIP, CAB_HALF, LIMITS, cabFromTip } from '../scene/machineSpec'
+import { MACHINE_SCALE, FOLDED_TIP, CAB_HALF, LIMITS, JIB } from '../scene/machineSpec'
 import { groundHeight, houseHeightAt, roofItemAt } from '../scene/siteLayout'
 import { zoneCenterOnRoof, type Zone } from '../scene/zones'
-import { solvePose, setTip } from './machineControl'
+import { solvePose, setTip, poseForCab } from './machineControl'
 import { lmiFrac, DEPLOY_FRAC, LIMIT_FRAC } from './lmi'
 import { askDeploy } from './outriggers'
 import { lmiAtLimit } from './lmiAlerts'
@@ -32,18 +32,14 @@ function toModel(x: number, z: number, truck: Spot, heading: number) {
 export function boomTarget(zone: Zone, truck: Spot, heading: number): Vec | null {
   const c = zoneCenterOnRoof(zone)
   const cab = toModel(c.x, c.z, truck, heading)
-  // The boom points from the turret toward the cab; the cab hangs in front of the tip along that line.
-  const yaw = Math.atan2(-(cab.x - TURRET.x), -(cab.z - TURRET.z))
-  const out = cabFromTip(1)
-  // Rest the cab floor on the highest bit of roof under it.
-  const cy = Math.cos(yaw)
-  const sy = Math.sin(yaw)
+  const out = { y: -JIB.raisedDrop } // up over the roof, the jib is level
+  // Rest the cab floor on the highest bit of roof under it. (The cab always faces the truck's way.)
   const hc = Math.cos(heading)
   const hs = Math.sin(heading)
   let roof = 0
   for (const [ax, az] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const mx = cab.x + ax * CAB_HALF.x * cy + az * CAB_HALF.z * sy
-    const mz = cab.z - ax * CAB_HALF.x * sy + az * CAB_HALF.z * cy
+    const mx = cab.x + ax * CAB_HALF.x
+    const mz = cab.z + az * CAB_HALF.z
     const wx = truck.x + (mx * hc + mz * hs) * MACHINE_SCALE
     const wz = truck.z + (-mx * hs + mz * hc) * MACHINE_SCALE
     // The cab can't rest on a chimney or vent: pick somewhere else.
@@ -53,8 +49,10 @@ export function boomTarget(zone: Zone, truck: Spot, heading: number): Vec | null
   const floorM = roof + 0.05 - groundHeight(truck.x, truck.z) // cab floor above the truck's ground, meters
   if (floorM > LIMITS.cabFloorMax) return null
   const floorY = floorM / MACHINE_SCALE
-  const tip = { x: cab.x + sy * -out.z, y: floorY - out.y, z: cab.z + cy * -out.z }
-  if (!solvePose(tip, yaw)) return null
+  const found = poseForCab({ x: cab.x, y: floorY, z: cab.z })
+  if (!found) return null
+  const { tip } = found
+  const yaw = found.pose.turretYaw
   // Check the whole path can be travelled (the boom can't always reach the points in between).
   const travel = Math.min(floorY - out.y + ABOVE_ROOF, LIMITS.cabFloorMax / MACHINE_SCALE - out.y)
   for (let k = 0; k <= 1; k += 0.1) {
@@ -68,7 +66,7 @@ export function boomTarget(zone: Zone, truck: Spot, heading: number): Vec | null
 let travelY = 0
 export function startBoomMove(target: Vec) {
   const { machineTip } = useSim.getState()
-  const out = cabFromTip(1)
+  const out = { y: -JIB.raisedDrop }
   travelY = Math.max(
     machineTip.y,
     Math.min(target.y + ABOVE_ROOF, LIMITS.cabFloorMax / MACHINE_SCALE - out.y),

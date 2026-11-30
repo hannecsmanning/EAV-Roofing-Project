@@ -20,6 +20,7 @@ function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: nu
 /** Keep decoration off the house, the wire, the material branch and spot, and away from the obstacles. */
 function clear(x: number, z: number, roofGap: number) {
   if (isInside(ROOF_OUTLINE, x, z) || edgeDistance(ROOF_OUTLINE, x, z) < roofGap) return false
+  if (groundHeight(x, z) < -0.05) return false // not in the pond
   if (segDist(x, z, BRANCH.start, BRANCH.end) < 3) return false
   const m = MATERIAL_SPOT
   if (Math.abs(x - m.x) < m.width / 2 + 3 && Math.abs(z - m.z) < m.depth / 2 + 3) return false

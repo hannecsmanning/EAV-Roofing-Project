@@ -1,14 +1,15 @@
 // What every HMI map draws, in real-world meters (x = right, y = z in the 3D world).
 // Built from the same site data as the 3D world, so the map always matches it.
-import { forwardRef } from 'react'
+import { forwardRef, useId } from 'react'
 import { useSim, type WireState } from '../../store'
 import { color, heat } from '../../tokens/tokens'
 import { ROOF_OUTLINE, OBSTACLES, wirePath, BRANCH, MATERIAL_PIN } from '../../scene/siteLayout'
 import { MAP_PX_PER_M } from '../../scene/roofShape'
 import { MACHINE, MACHINE_DESIGN } from '../../scene/machineSpec'
 import { ROOF_BOX, gridLines } from '../../scene/zones'
-import { steepPatches } from '../../scene/steepGround'
-import { obstacleGaps } from '../../scene/collision'
+import { steepPatches, steepShading } from '../../scene/steepGround'
+import { obstacleGaps, truckCircles } from '../../scene/collision'
+import { isInside } from '../../scene/roofShape'
 import { HEAT_RANGE_M, OBJECT_ALERT_M, OBJECT_DANGER_M } from '../../flows/alerts'
 import roofRender from '../../assets/hmi/roof-render.png'
 import post from '../../assets/hmi/post.svg'
@@ -88,10 +89,13 @@ const wireD =
   // The branch out to the Material spot pin (Figma "Wire branch to materials").
   ` M${BRANCH.start.x},${BRANCH.start.z}L${MATERIAL_PIN.x},${MATERIAL_PIN.z}`
 const roofPoints = ROOF_OUTLINE.map(([x, z]) => `${x},${z}`).join(' ')
-// Ground to avoid: every patch too steep for the machine, worked out once from the real ground.
-const steepD = steepPatches()
-  .map((loop) => 'M' + loop.map(([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`).join('L') + 'Z')
-  .join(' ')
+// Ground to avoid: every patch too steep for the machine, worked out once from the real ground. Drawn as soft gray
+// terrain shading (steepShading); these outlines are only used to measure how close the truck is, for the heat glow.
+const steepLoops = steepPatches().map((loop) => {
+  const xs = loop.map((p) => p[0])
+  const zs = loop.map((p) => p[1])
+  return { loop, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+})
 
 /** The truck location ring is this wide in real meters at every zoom (70 px on the zone map, 300 px zoomed in). */
 export const RING_DIAMETER_M = 70.7 / MAP_PX_PER_M
@@ -127,8 +131,9 @@ export const MapContents = forwardRef<SVGGElement, Props>(function MapContents({
           <polygon points={roofPoints} />
         </clipPath>
       </defs>
-      {/* Ground to avoid (Figma): see-through orange with a dashed orange edge, drawn under objects since it's part of the ground */}
-      <path d={steepD} fill={color.feedbackWarning} fillOpacity={0.18} stroke={color.feedbackWarning} strokeWidth={3} strokeDasharray="8 6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      {/* Ground to avoid (Hanne, 2026-11-29): soft gray terrain shading like the objects, darker where lower, with no
+          outline. It warms up on approach (SteepHeat). Drawn under objects since it's part of the ground. */}
+      <SteepGround />
       {OBSTACLES.filter((o) => o.kind === 'bush').map((o, i) => (
         <Padded key={o.id} {...TREES[i % TREES.length]} x={o.x} z={o.z} w={o.radius * 2} h={o.radius * 2} />
       ))}
@@ -267,6 +272,82 @@ function HeatGlow() {
             </g>
           )
         })}
+    </>
+  )
+}
+
+// ---------- Steep ground: shading and heat (Hanne, 2026-11-29) ----------
+// Each steep mound, dip and the pond is soft gray terrain shading: darker where the ground is lowest, fading out
+// with no outline. When the truck gets close to the too-steep part, it warms up like the object heat map: light amber,
+// then orange, then red-orange, centered on the steep ground nearest the truck. The glow stays inside the shading.
+const GROUND_STOPS = {
+  far: [[0, heat.light, 0.9], [1, heat.light, 0]],
+  alert: [[0, heat.orange, 0.95], [0.5, heat.light, 0.8], [1, heat.light, 0]],
+  danger: [[0, heat.hot, 1], [0.35, heat.orange, 0.95], [0.75, heat.light, 0.6], [1, heat.light, 0]],
+} as const
+
+function SteepGround() {
+  const id = useId()
+  const sh = steepShading()
+  return (
+    <>
+      <defs>
+        <mask id={`steep-mask-${id}`} maskUnits="userSpaceOnUse" x={sh.x} y={sh.z} width={sh.w} height={sh.h}>
+          <image href={sh.mask} x={sh.x} y={sh.z} width={sh.w} height={sh.h} preserveAspectRatio="none" />
+        </mask>
+      </defs>
+      <image href={sh.shade} x={sh.x} y={sh.z} width={sh.w} height={sh.h} preserveAspectRatio="none" />
+      <g mask={`url(#steep-mask-${id})`}>
+        <SteepHeat id={id} />
+      </g>
+    </>
+  )
+}
+
+function SteepHeat({ id }: { id: string }) {
+  const truck = useSim((s) => s.truck)
+  const heading = useSim((s) => s.truckHeading)
+  const inTruck = useSim((s) => s.mode !== 'walking')
+  if (!inTruck) return null
+  const body = truckCircles(truck, heading)
+  const reach = HEAT_RANGE_M + 4
+  return (
+    <>
+      {steepLoops.map(({ loop, minX, maxX, minZ, maxZ }, n) => {
+        if (truck.x < minX - reach || truck.x > maxX + reach || truck.z < minZ - reach || truck.z > maxZ + reach) return null
+        // How far the truck's footprint is from this patch of too-steep ground (0 = on it), and the closest point.
+        let gap = Infinity
+        let at = { x: truck.x, z: truck.z }
+        for (const b of body) {
+          if (isInside(loop, b.x, b.z)) {
+            gap = 0
+            at = { x: b.x, z: b.z }
+            break
+          }
+          for (const [px, pz] of loop) {
+            const d = Math.hypot(px - b.x, pz - b.z) - b.r
+            if (d < gap) [gap, at] = [d, { x: px, z: pz }]
+          }
+        }
+        gap = Math.max(0, gap)
+        if (gap >= HEAT_RANGE_M) return null
+        const band = gap < OBJECT_DANGER_M ? 'danger' : gap < OBJECT_ALERT_M ? 'alert' : 'far'
+        const closeness = 1 - gap / HEAT_RANGE_M
+        const r = 1.5 + 2.5 * closeness
+        const gid = `steep-heat-${id}-${n}`
+        return (
+          <g key={n}>
+            <defs>
+              <radialGradient id={gid} gradientUnits="userSpaceOnUse" cx={at.x} cy={at.z} r={r}>
+                {GROUND_STOPS[band].map(([offset, c, o]) => (
+                  <stop key={offset} offset={offset} stopColor={c} stopOpacity={o} />
+                ))}
+              </radialGradient>
+            </defs>
+            <rect x={at.x - r} y={at.z - r} width={r * 2} height={r * 2} fill={`url(#${gid})`} />
+          </g>
+        )
+      })}
     </>
   )
 }

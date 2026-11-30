@@ -3,7 +3,8 @@
 //
 // Ascend: pressing the button is the confirmation. If the truck isn't right next to the ledge: Warning toast
 //   "Drive closer to the ledge." with the distance on the map. Otherwise: "Push the joystick forward to move." Holding the
-//   joystick (W) raises the cab straight up beside the ledge, to the ledge height the machine senses. Letting go stops
+//   joystick (W) lifts the cab off the deck, then raises it while the turnstile turns a full 90° toward the ledge,
+//   arriving beside it at the ledge height the machine senses (Hanne, 2026-11-29). Letting go stops
 //   it and asks to cancel; canceling sends the cab back down. At the ledge: "At the ledge." and Operate mode.
 //   On the wire, the truck stays connected while ascending (Hanne, 2026-11-26).
 // Retract: same rules. The boom folds, then the cab lowers, while the joystick is held. Letting go asks to cancel;
@@ -11,12 +12,12 @@
 //   With the outriggers down, step 3 asks for the outrigger switch (Figma "Retract Machine Flow" 4-6).
 import { useSim, type LiftPhase, type LiftFlow, type LiftWarning, type ToastData } from '../store'
 import { isHeld, releaseJoystickFirst } from '../keys'
-import { MACHINE, MACHINE_SCALE, FOLDED_TIP, TURRET, CAB_HALF, cabFromTip } from '../scene/machineSpec'
+import { MACHINE, MACHINE_SCALE, FOLDED_TIP, CAB_HALF, JIB, JIB_RAISED_OUT, LIMITS } from '../scene/machineSpec'
 import {
   ROOF_OUTLINE, HOUSE, OBSTACLES, LOADS, MAX_TILT_DEG, MAX_LOAD_LB, groundHeight, groundTiltDeg, houseHeightAt,
 } from '../scene/siteLayout'
 import { nearestEdge } from '../scene/roofShape'
-import { solvePose, moveToward, foldStep, cabWorld, cabCenter } from './machineControl'
+import { solvePose, moveToward, foldStep, cabWorld, cabCenter, tipFromPolar, tipPolar, poseForCab, toWorld } from './machineControl'
 import { cabSpeed } from './alerts'
 import { askRetract, movementLocked } from './outriggers'
 import joystick from '../assets/hmi/toast-joystick.svg'
@@ -27,7 +28,7 @@ import { pushJoystickToast } from './tablet'
 const TOAST = 'lift'
 const CAB_SPEED = 0.8 // real meters per second (same as manual control)
 /** How far the truck's side can be from the ledge for the cab to rise to it (placeholder, about 4 ft). */
-const LEDGE_REACH_M = 1.2
+const LEDGE_REACH_M = 4.8 // from the truck's side to the ledge: on the wire it's about 3.8 m (Hanne, 2026-11-29)
 const DONE_MS = 4000
 const TOO_FAR_MS = 6000
 
@@ -60,7 +61,9 @@ export function ledgeFromTruck() {
 }
 
 let target: { x: number; y: number; z: number } | null = null // ascend: where the boom tip ends up (model units)
-let stage = 0 // ascend: 0 = rising straight up over the deck, 1 = moving beside the ledge
+let path: { x: number; y: number; z: number }[] = [] // ascend: the planned rise-and-turn, as tip points
+let pathAt = 0
+let stage = 0 // ascend: 0 = lifting off the deck, 1 = rising and turning to 90° beside the ledge
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const set = (flow: LiftFlow, phase: LiftPhase, warn: LiftWarning = null) => useSim.getState().setLift({ flow, phase, warn })
@@ -75,21 +78,81 @@ function endLater(ms: number) {
   }, ms)
 }
 
-/** Work out where the boom tip goes so the cab rises beside the ledge, side on, floor level with the ledge. */
+/**
+ * Work out where the boom tip goes so the cab rises beside the ledge, floor level with the ledge, with the turnstile
+ * turned a full 90° toward it (Hanne, 2026-11-29). The boom points straight out at the ledge and the jib holds the
+ * cab on the ledge side of the tip, facing the truck's way. Null if the truck is too close or too far for that.
+ */
 function ascendTarget(): { x: number; y: number; z: number } | null {
   const { right } = ledgeFromTruck()
   const side = Math.sign(right) || 1
-  const cabRight = side * (Math.abs(right) - CAB_HALF.x * MACHINE_SCALE - 0.2) // leave about 8 in to the ledge
+  const cabOut = (Math.abs(right) - 0.2) / MACHINE_SCALE - CAB_HALF.x // the cab's middle, out from the truck's middle (leave about 8 in to the ledge)
   const floorY = LEDGE_HEIGHT_M / MACHINE_SCALE + 0.02 // cab floor level with the ledge
-  const jibOut = cabFromTip(1)
-  for (const z of [-2.4, -2.8, -3.2, -2.0, -3.6]) {
-    const cab = { x: cabRight / MACHINE_SCALE, z }
-    // The boom points from the turret toward the cab; the cab hangs in front of the tip along that line.
-    const yaw = Math.atan2(-(cab.x - TURRET.x), -(cab.z - TURRET.z))
-    const tip = { x: cab.x + Math.sin(yaw) * -jibOut.z, y: floorY - jibOut.y, z: cab.z + Math.cos(yaw) * -jibOut.z }
-    if (solvePose(tip, yaw)) return tip
+  const yaw = side < 0 ? Math.PI / 2 : -Math.PI / 2 // fully toward the ledge
+  const tip = tipFromPolar(yaw, cabOut - JIB_RAISED_OUT, floorY + JIB.raisedDrop)
+  const pose = solvePose(tip, yaw)
+  if (pose && Math.abs(Math.abs(cabCenter(tip, pose).x) - cabOut) < 0.05 && pathClear(tip)) return tip
+  // Near the house's corners and jogs a full 90° doesn't fit: turn only as far as it takes to get beside the ledge
+  // (Hanne, 2026-11-29). Spots nearest the cab's folded spot first.
+  for (const z of [-1.05, -1.6, -0.5, -2.2, 0.1, -2.8, 0.7, -3.4, -4]) {
+    const found = poseForCab({ x: side * cabOut, y: floorY, z })
+    if (found && pathClear(found.tip)) return found.tip
   }
   return null
+}
+
+/** The point just off the deck where the rise-and-turn starts. */
+const liftedTip = () => ({ x: FOLDED_TIP.x, y: FOLDED_TIP.y + LIMITS.liftFirst + 0.1, z: FOLDED_TIP.z })
+
+/** Does the planned rise to `to` keep the cab out from under the roof the whole way? */
+function pathClear(to: { x: number; y: number; z: number }) {
+  const { truck, truckHeading } = useSim.getState()
+  for (const p of [...planRise(liftedTip(), to), to]) {
+    const pose = solvePose(p, 0)
+    if (!pose) return false
+    const c = cabCenter(p, pose)
+    for (const [ax, az] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const w = toWorld({ x: c.x + ax * CAB_HALF.x, y: c.y, z: c.z + az * CAB_HALF.z }, truck, truckHeading)
+      const roof = houseHeightAt(w.x, w.z)
+      if (roof > 0 && roof > w.y + 0.01) return false // only real roof counts (0 = open sky)
+    }
+  }
+  return true
+}
+
+/**
+ * Plan the rise-and-turn from `from` (just off the deck) to `to` (beside the ledge, turned 90°): the turnstile turns
+ * and the cab rises together. How far out along the boom the tip goes is kept between what the boom can do at that
+ * height and angle, and what keeps the cab from going further out than where it ends up (turning right, the boom
+ * sits on the turnstile's outer side and would otherwise swing the cab under the roof edge on the way).
+ */
+function planRise(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) {
+  const a = tipPolar(from)
+  const b = tipPolar(to)
+  const endPose = solvePose(to, b?.yaw ?? 0)
+  if (!a || !b || !endPose) return [to]
+  const outEnd = Math.abs(cabCenter(to, endPose).x)
+  const N = 60
+  const pts: { x: number; y: number; z: number }[] = []
+  for (let i = 1; i < N; i++) {
+    const t = i / N
+    const yaw = a.yaw + (b.yaw - a.yaw) * t
+    const y = a.y + (b.y - a.y) * t
+    const want = a.u + (b.u - a.u) * t
+    let lo = Infinity
+    let hi = -Infinity
+    for (let u = 0.5; u <= 9; u += 0.05) {
+      const tip = tipFromPolar(yaw, u, y)
+      const p = solvePose(tip, yaw)
+      if (!p) continue
+      lo = Math.min(lo, u)
+      if (Math.abs(cabCenter(tip, p).x) <= outEnd + 0.01) hi = Math.max(hi, u)
+    }
+    if (lo === Infinity) continue
+    const u = Math.max(lo, Math.min(want, hi < lo ? lo : hi))
+    pts.push(tipFromPolar(yaw, u, y))
+  }
+  return pts
 }
 
 // ---------- What's around the cab (the machine senses objects above and under it) ----------
@@ -98,14 +161,12 @@ function ascendTarget(): { x: number; y: number; z: number } | null {
 function cabFootprint() {
   const { machineTip, machinePose, truck, truckHeading } = useSim.getState()
   const center = cabCenter(machineTip, machinePose)
-  const cy = Math.cos(machinePose.turretYaw)
-  const sy = Math.sin(machinePose.turretYaw)
   const ch = Math.cos(truckHeading)
   const sh = Math.sin(truckHeading)
   return [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([ax, az]) => {
     // Corner in the machine's units → the world.
-    const mx = center.x + ax * CAB_HALF.x * cy + az * CAB_HALF.z * sy
-    const mz = center.z - ax * CAB_HALF.x * sy + az * CAB_HALF.z * cy
+    const mx = center.x + ax * CAB_HALF.x
+    const mz = center.z + az * CAB_HALF.z
     return { x: truck.x + (mx * ch + mz * sh) * MACHINE_SCALE, z: truck.z + (-mx * sh + mz * ch) * MACHINE_SCALE }
   })
 }
@@ -117,6 +178,7 @@ function roomAbove() {
   let room = Infinity
   for (const p of cabFootprint()) {
     const h = houseHeightAt(p.x, p.z)
+    if (h <= 0) continue // open sky, not roof (the ground can dip below the house's base)
     if (h > floor) room = Math.min(room, h - (floor + CAB_TOP_M))
   }
   return room
@@ -169,6 +231,8 @@ export function pressAscend() {
     return
   }
   stage = 0
+  path = []
+  pathAt = 0
   warnedAbove = false
   clearTimeout(timer)
   // Ascend warns instead of blocking: uneven ground or an overweight load, and the operator can still continue.
@@ -292,9 +356,12 @@ export function tickLift(dt: number) {
       return
     }
     if (room <= CONTACT_M) return
-    // First straight up over the deck to the ledge height, then over beside the ledge.
-    if (stage === 0 && moveToward({ x: FOLDED_TIP.x, y: target.y, z: FOLDED_TIP.z }, step)) stage = 1
-    if (stage === 1 && moveToward(target, step)) {
+    // First straight up, just clear of the deck.
+    if (stage === 0 && moveToward({ x: FOLDED_TIP.x, y: Math.min(target.y, FOLDED_TIP.y + LIMITS.liftFirst + 0.1), z: FOLDED_TIP.z }, step)) stage = 1
+    // Then it rises while the turnstile turns, reaching 90° right as the cab gets to the ledge.
+    if (stage === 1 && path.length === 0) path = planRise(useSim.getState().machineTip, target)
+    while (stage === 1 && pathAt < path.length && moveToward(path[pathAt], step)) pathAt++
+    if (stage === 1 && pathAt >= path.length && moveToward(target, step)) {
       set('ascend', 'done')
       releaseJoystickFirst()
       s.setMode('operate')

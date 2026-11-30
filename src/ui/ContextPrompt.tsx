@@ -1,4 +1,6 @@
-import { useSim } from '../store'
+import { useSim, isDismounted } from '../store'
+import { movementLocked } from '../flows/outriggers'
+import { TABLET_TOAST } from '../flows/tablet'
 import { canGetIn } from '../scene/collision'
 import { roofStepOut, canGetInFromRoof } from '../flows/roofWalk'
 import { loadInReach } from '../flows/forks'
@@ -13,6 +15,13 @@ export function ContextPrompt() {
   const talk = useSim((s) => s.canTalk && s.talking === null)
   // Off, in the cab: how to turn the machine on (P is the Start button; tapping the dark tablet works too).
   const off = useSim((s) => s.power === 'off' && s.mode !== 'walking')
+  // A passcode page is up on the HMI (turning the truck on, or unlocking a removed tablet): the simulator takes Unlock
+  // with no password (Hanne, 2026-11-29). Only while the HMI is on screen.
+  const passcode = useSim((s) => {
+    const hmiShown = s.mode !== 'walking' || isDismounted(s.tablet)
+    const tabletKeypad = s.tablet === 'locked' && !movementLocked() && s.toast?.id !== TABLET_TOAST
+    return hmiShown && (s.power === 'pin' || tabletKeypad)
+  })
   // In the cab at the roof: 4 steps out onto it.
   const stepOut = useSim((s) => s.mode !== 'walking' && s.machineRaised && roofStepOut() !== null)
   // L: drop the load on the forks, or pick up one the forks are close to. (Shown while carrying only in Fork operation, so it doesn't sit on screen the whole time.)
@@ -28,8 +37,10 @@ export function ContextPrompt() {
       </div>
     )
   }
-  const prompt = off
+  const prompt: { key?: string; text: string; at?: 'tablet' } | null = off
     ? { key: 'P', text: 'Tap the screen or press P to turn on the truck', at: 'tablet' }
+    : passcode
+    ? { text: 'Press unlock. No password needed', at: 'tablet' }
     : talk
     ? { key: 'Space', text: 'Press space to talk' }
     : getIn
@@ -41,8 +52,8 @@ export function ContextPrompt() {
         : null
   if (!prompt) return null
   return (
-    <div className={'at' in prompt && prompt.at === 'tablet' ? 'context-prompt context-prompt--tablet' : 'context-prompt'}>
-      <Keycap label={prompt.key} />
+    <div className={prompt.at === 'tablet' ? 'context-prompt context-prompt--tablet' : 'context-prompt'}>
+      {prompt.key && <Keycap label={prompt.key} />}
       <span>{prompt.text}</span>
     </div>
   )

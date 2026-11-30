@@ -25,12 +25,10 @@ export const loadById = (id: string) => LOADS.find((l) => l.id === id)!
 export function forkWorld() {
   const s = useSim.getState()
   const center = cabCenter(s.machineTip, s.machinePose)
-  const yaw = s.machinePose.turretYaw
+  // The cab, and so the forks, always face the truck's way.
   const lz = FORK_REST.z - s.forks.extend
-  const c = Math.cos(yaw)
-  const sn = Math.sin(yaw)
-  const p = toWorld({ x: center.x + lz * sn, y: center.y + FORK_REST.y + s.forks.lift, z: center.z + lz * c }, s.truck, s.truckHeading)
-  return { ...p, heading: s.truckHeading + yaw }
+  const p = toWorld({ x: center.x, y: center.y + FORK_REST.y + s.forks.lift, z: center.z + lz }, s.truck, s.truckHeading)
+  return { ...p, heading: s.truckHeading }
 }
 
 /** The load the forks can pick up right now, if any. */

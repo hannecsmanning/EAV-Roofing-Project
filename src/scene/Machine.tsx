@@ -5,13 +5,12 @@
 // The machine's own directions: forward = -z (the forks), right = +x, up = +y. Its middle (0, 0, 0)
 // is halfway between the fork tips and the back bumper, on the ground.
 //
-// Moving parts are a chain, so the mechanics step can pose them:
-//   turret (turns) → lower boom (hinges at the turret) → upper boom (hinges at the knuckle, telescopes)
-//   → jib with U-joint (keeps the cab level) → cab, with the forks fixed to it.
-// The chassis, big wheels and the rear deck with its small wheels stay on the ground. The long rounded housing is the
-// turnstile: it sits on a turntable ring on the chassis and turns with the boom, 90° each way (Figma "Machine
-// References": "Turnstile rotates 180 degrees"). Turned sideways, it sticks out past the sides a little (Hanne).
-// The lower boom hinges low at the back end of the housing ("Hinges here") and folds into a channel along its top.
+// Moving parts are a chain, so the mechanics step can pose them (machineSpec.ts has the layout):
+//   turnstile (turns 90° each way) → lower boom (hinges near the front of the turnstile, folds back to the elbow)
+//   → upper boom (from the elbow forward, telescopes) → jib (keeps the cab level, facing forward, and swings it to the
+//   building side of the tip) → cab, with the forks fixed to it.
+// The chassis, big wheels and the deck with its small wheels stay on the ground. The rounded housing on the turnstile
+// sits on the left; the folded boom lies along its right side, lower boom under upper (Figma "full folded" diagram).
 import { RoundedBox } from '@react-three/drei'
 import { color, scene } from '../tokens/tokens'
 import { useSim, isDismounted } from '../store'
@@ -21,7 +20,7 @@ import { FORK_REST, loadById } from '../flows/forks'
 
 import {
   MACHINE_DESIGN as MACHINE, MACHINE_SCALE, FOLDED, type MachinePose,
-  fromBack, TURRET, HINGE_BACK, LOWER_BOOM, UPPER_BOOM, cabFromTip,
+  fromBack, TURRET, BOOM_SIDE, LOWER_HINGE, LOWER_BOOM, UPPER_BOOM, JIB, CAB_HALF, cabFromTip, tipHeight,
 } from './machineSpec'
 
 const BOOM = { w: 0.42, h: 0.38 }
@@ -52,7 +51,7 @@ function Cab() {
   // The operator rides in the cab whenever they're not out walking, facing the forks.
   const inCab = useSim((s) => s.mode !== 'walking')
   const holding = useSim((s) => isDismounted(s.tablet))
-  const W = 2.1 // cab width
+  const W = CAB_HALF.x * 2 // cab width
   const D = 2.4 // cab depth (front to back)
   const post = 0.09
   const roofY = 2.5 // above the cab floor
@@ -160,42 +159,46 @@ export function Machine({ pose = FOLDED }: { pose?: MachinePose }) {
       {/* ---------- The boom chain ---------- */}
       <group position={[TURRET.x, TURRET.y, TURRET.z]} rotation={[0, pose.turretYaw, 0]}>
         <Housing />
-        {/* Hinge at the back end of the housing: a block the lower boom pivots on */}
-        <mesh position={[0, -0.05, HINGE_BACK]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.24, 0.24, BOOM.w + 0.16, 16]} />
-          <meshStandardMaterial color={DARK} />
-        </mesh>
-        <group position={[0, 0, HINGE_BACK]} rotation={[pose.lowerPitch, 0, 0]}>
-          {/* Lower boom */}
-          <mesh position={[0, 0, -LOWER_BOOM / 2]} castShadow>
-            <boxGeometry args={[BOOM.w, BOOM.h, LOWER_BOOM]} />
-            <meshStandardMaterial color={TEAL} />
+        {/* Lower boom hinge, near the front of the turnstile on its right side */}
+        <group position={[BOOM_SIDE, LOWER_HINGE.y - TURRET.y, -LOWER_HINGE.u]}>
+          <mesh position={[0, -STACK, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.24, 0.24, BOOM.w + 0.16, 16]} />
+            <meshStandardMaterial color={DARK} />
           </mesh>
-          {/* Knuckle */}
-          <group position={[0, 0, -LOWER_BOOM]} rotation={[pose.upperPitch, 0, 0]}>
-            {/* Upper boom: outer section, and an inner section that slides out to telescope */}
-            <mesh position={[0, 0, -UPPER_BOOM / 2]} castShadow>
-              <boxGeometry args={[BOOM.w, BOOM.h, UPPER_BOOM]} />
+          {/* Lower boom: folded, it points back (+z) to the elbow; raised, it tips up and back */}
+          <group rotation={[-pose.lowerPitch, 0, 0]}>
+            <mesh position={[0, -STACK, LOWER_BOOM / 2]} castShadow>
+              <boxGeometry args={[BOOM.w, BOOM.h, LOWER_BOOM]} />
               <meshStandardMaterial color={TEAL} />
             </mesh>
-            {/* Inner section: always reaches back into the outer one, from its middle to the tip */}
-            <mesh position={[0, 0, -(UPPER_BOOM / 2 + UPPER_BOOM + pose.extend) / 2]} castShadow>
-              <boxGeometry args={[BOOM.w * 0.8, BOOM.h * 0.8, UPPER_BOOM / 2 + pose.extend]} />
-              <meshStandardMaterial color={DARK} />
-            </mesh>
-            {/* Boom tip → jib. The jib turns back by the boom's angle so the cab always stays level. */}
-            <group position={[0, 0, -UPPER_BOOM - pose.extend]} rotation={[-(pose.lowerPitch + pose.upperPitch), 0, 0]}>
-              {/* Jib with its compound U-joint: two short jointed pieces */}
+            {/* Elbow ("Hinges here"): joins the lower boom to the upper boom above it */}
+            <group position={[0, 0, LOWER_BOOM]} rotation={[pose.lowerPitch, 0, 0]}>
               <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-                <cylinderGeometry args={[0.16, 0.16, 0.5, 14]} />
+                <cylinderGeometry args={[0.26, 0.26, BOOM.w + 0.2, 16]} />
                 <meshStandardMaterial color={DARK} />
               </mesh>
-              <mesh position={[0, -0.35, 0]} castShadow>
-                <cylinderGeometry args={[0.13, 0.13, 0.6, 14]} />
+              <mesh castShadow>
+                <boxGeometry args={[BOOM.w + 0.04, STACK * 2 + 0.2, 0.36]} />
                 <meshStandardMaterial color={DARK} />
               </mesh>
-              <group position={[cabFromTip(pose.jib).x, cabFromTip(pose.jib).y, cabFromTip(pose.jib).z]}>
-                <Cab />
+              {/* Upper boom: from the elbow forward (-z), tipping up by its own angle */}
+              <group rotation={[pose.upperPitch, 0, 0]}>
+                <mesh position={[0, STACK, -UPPER_BOOM / 2]} castShadow>
+                  <boxGeometry args={[BOOM.w, BOOM.h, UPPER_BOOM]} />
+                  <meshStandardMaterial color={TEAL} />
+                </mesh>
+                {/* Inner section: always reaches back into the outer one, from its middle to the tip */}
+                <mesh position={[0, STACK, -(UPPER_BOOM / 2 + UPPER_BOOM + pose.extend) / 2]} castShadow>
+                  <boxGeometry args={[BOOM.w * 0.8, BOOM.h * 0.8, UPPER_BOOM / 2 + pose.extend]} />
+                  <meshStandardMaterial color={DARK} />
+                </mesh>
+                {/* Boom tip → jib. Undo the boom's tilt and the turnstile's turn, so the cab stays level and faces
+                    the same way as the truck. */}
+                <group position={[0, 0, -UPPER_BOOM - pose.extend]} rotation={[-pose.upperPitch, 0, 0]}>
+                  <group rotation={[0, -pose.turretYaw, 0]}>
+                    <Jib jib={pose.jib} tipY={tipHeight(pose)} />
+                  </group>
+                </group>
               </group>
             </group>
           </group>
@@ -205,36 +208,86 @@ export function Machine({ pose = FOLDED }: { pose?: MachinePose }) {
   )
 }
 
-// ---------- Turnstile housing ----------
-// The long rounded housing that turns with the boom. In turret coordinates: centered on the turning point, its bottom
-// just above the turntable ring. Two rounded halves leave a channel down the middle of the top, where the folded boom
-// lies (Figma Drive mode renders).
-const HOUSING = { len: 3.3, h: 1.5, bottom: 1.46 - TURRET.y, channel: BOOM.w + 0.16 }
-function Housing() {
-  const W = MACHINE.width
-  const half = (W - HOUSING.channel) / 2
-  const midY = HOUSING.bottom + HOUSING.h / 2
-  const floorTop = -BOOM.h / 2 - 0.02 // the channel floor, just under the folded boom
+// ---------- Jib ----------
+// Figma "Close ups of cab and jib": a shaft with a universal joint at each end, from the boom tip to a bracket low on
+// the cab's side, at floor level. Raised it's level, with the cab beside the tip; folded it angles down to the cab on
+// the deck. It swings the cab to either side of the tip (or in front of it on the way), and holds it level.
+const STACK = BOOM.h / 2 + 0.03 // the lower boom sits this far under the boom line, the upper this far over it
+function UJoint() {
   return (
     <group>
-      {[-1, 1].map((sx) => (
-        <RoundedBox
-          key={sx}
-          args={[half, HOUSING.h, HOUSING.len]}
-          radius={0.4}
-          smoothness={4}
-          position={[sx * (HOUSING.channel / 2 + half / 2), midY, 0]}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial color={TEAL} />
-        </RoundedBox>
-      ))}
-      {/* Channel floor between the two halves */}
+      <mesh castShadow>
+        <boxGeometry args={[0.34, 0.34, 0.34]} />
+        <meshStandardMaterial color={DARK} />
+      </mesh>
+      <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.08, 0.08, 0.46, 10]} />
+        <meshStandardMaterial color={scene.tire} />
+      </mesh>
+      <mesh castShadow>
+        <cylinderGeometry args={[0.08, 0.08, 0.46, 10]} />
+        <meshStandardMaterial color={scene.tire} />
+      </mesh>
+    </group>
+  )
+}
+function Jib({ jib, tipY }: { jib: number; tipY: number }) {
+  const off = cabFromTip(jib, tipY)
+  const turn = Math.atan2(off.x, off.z) // which way the jib points, on the ground plan
+  const drop = -off.y
+  const tilt = Math.asin(Math.min(1, drop / JIB.length)) // how far it angles down
+  return (
+    <group>
+      {/* Mount at the boom tip */}
+      <mesh castShadow>
+        <cylinderGeometry args={[0.2, 0.2, BOOM.h + STACK * 2, 16]} />
+        <meshStandardMaterial color={DARK} />
+      </mesh>
+      <group rotation={[0, turn, 0]}>
+        <group rotation={[tilt, 0, 0]}>
+          <UJoint />
+          {/* The shaft */}
+          <mesh position={[0, 0, JIB.length / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.13, 0.13, JIB.length - 0.3, 14]} />
+            <meshStandardMaterial color={DARK} />
+          </mesh>
+          <group position={[0, 0, JIB.length]}>
+            <UJoint />
+          </group>
+        </group>
+      </group>
+      <group position={[off.x, off.y, off.z]}>
+        <Cab />
+      </group>
+    </group>
+  )
+}
+
+// ---------- Turnstile housing ----------
+// The long rounded housing that turns with the boom. In turnstile coordinates: centered along its length on the
+// turning point, its bottom on the turntable ring. It sits to the left; the folded boom lies along its right side.
+// A little longer (Hanne, 2026-11-29): it reaches further back, so its tail sticks out past the back bumper a little
+// when it turns, like a counterweight. The front end stays clear of the cab.
+const HOUSING = { len: 4.1, back: 0.4, h: 1.5, left: -1.15, right: BOOM_SIDE - BOOM.w / 2 - 0.1 }
+function Housing() {
+  const w = HOUSING.right - HOUSING.left
+  return (
+    <group>
       <RoundedBox
-        args={[HOUSING.channel + 0.2, floorTop - HOUSING.bottom, HOUSING.len - 0.1]}
-        radius={0.1}
-        position={[0, (floorTop + HOUSING.bottom) / 2, 0]}
+        args={[w, HOUSING.h, HOUSING.len]}
+        radius={0.4}
+        smoothness={4}
+        position={[(HOUSING.left + HOUSING.right) / 2, HOUSING.h / 2, HOUSING.back]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color={TEAL} />
+      </RoundedBox>
+      {/* A low shelf on the right that the folded boom lies along */}
+      <RoundedBox
+        args={[BOOM.w + 0.3, 0.5, HOUSING.len - 0.1]}
+        radius={0.12}
+        position={[BOOM_SIDE, 0.25, HOUSING.back]}
         castShadow
         receiveShadow
       >
