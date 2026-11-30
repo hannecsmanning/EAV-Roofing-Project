@@ -42,9 +42,16 @@ body { font-family: var(--font-words); color: var(--text-primary); background: #
 }
 .keycap--active { background: var(--interactive-action); border-color: var(--interactive-action); color: var(--surface-canvas); }
 
-/* Controls panel (Figma: bottom left, 48px in) */
-.controls {
+/* Bottom left, 48px in (Figma): the Controls panel, with the physical controls to its right */
+.hud-bottom-left {
   position: absolute; left: var(--spacing-xxl); bottom: var(--spacing-xxl);
+  display: flex; align-items: flex-end; gap: var(--spacing-md); pointer-events: none;
+}
+.hud-bottom-left > * { pointer-events: auto; }
+
+/* Controls panel */
+.controls {
+  position: relative;
   padding: var(--spacing-xl); border-radius: var(--radius-lg);
   background: var(--surface-canvas); border: 1px solid var(--border-divider);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
@@ -112,3 +119,30 @@ body { font-family: var(--font-words); color: var(--text-primary); background: #
   width: 14px; height: 14px; background: var(--surface-canvas);
   border-right: 2px solid var(--border-control); border-bottom: 2px solid var(--border-control);
 }
+
+/* Physical controls (Hanne, 2026-11-29): the joystick and buttons in the cab, shown while they're used */
+.physical {
+  padding: var(--spacing-md) var(--spacing-lg); border-radius: var(--radius-lg);
+  background: var(--surface-canvas); border: 1px solid var(--border-divider); box-shadow: var(--elevation-card);
+  font-family: var(--font-words);
+  opacity: 0; transform: translateY(8px); transition: opacity 200ms ease-out, transform 200ms ease-out;
+  pointer-events: none !important;
+}
+.physical--shown { opacity: 1; transform: none; }
+.physical__row { display: flex; align-items: center; gap: var(--spacing-md); }
+.physical__stick { flex: none; }
+.physical__base { fill: var(--surface-neutral); stroke: var(--text-secondary); stroke-width: 4; }
+.physical__gate { stroke: var(--border-divider); stroke-width: 2; }
+.physical__shaft { stroke: var(--text-secondary); stroke-width: 8; stroke-linecap: round; }
+.physical__shaft--on { stroke: var(--interactive-action); }
+.physical__knob { fill: var(--surface-canvas); stroke: var(--text-secondary); stroke-width: 4; transition: fill 80ms; }
+.physical__knob--on { fill: var(--interactive-action); stroke: var(--interactive-action); }
+.physical__updown { display: flex; flex-direction: column; gap: var(--spacing-xs); }
+.physical__btn--big { padding: 12px 18px; font-size: 20px; }
+.physical__btn {
+  padding: 6px 12px; border-radius: var(--radius-md); border: 2px solid var(--border-control);
+  background: var(--surface-canvas); color: var(--text-secondary);
+  font-size: 16px; font-weight: 700; text-align: center; white-space: nowrap;
+  transition: background 80ms, color 80ms, border-color 80ms;
+}
+.physical__btn--on { background: var(--interactive-action); border-color: var(--interactive-action); color: var(--surface-canvas); }

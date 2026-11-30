@@ -19,3 +19,8 @@
 - Lower boom and turnstile a little longer: lower boom about 2.3 m (hinge moved forward, elbow still at the back), turnstile housing reaches further back. Folded layout unchanged.
 - Lower boom and turnstile longer again: lower boom about 2.6 m, turnstile about 3.3 m. The upper boom grew to about 3.9 m so the folded cab stays put.
 - The lower boom tips up to about 60° at most, and the upper boom's telescope does the rest: the upper boom lies at the roof's pitch where it can, so telescoping slides the cab up the roof. Applies to Ascend, Pick a spot and moving by hand.
+- With the boom up, Pick a spot only drives within the cab's big zone or up to halfway into the next one, at creep speed (with the Creep speed chip). Further away, the machine folds first.
+- Outriggers eject straight out from inside the chassis, then angle down into the ground (and the reverse to retract). Stowed, only the end caps show.
+- Physical controls panel right of the Controls panel: a joystick that tilts with W/A/S/D (Q/E lean it diagonally), Up/Down buttons, and LMI, Outriggers, Start, Ascend, Retract, Wire, Speed and Load buttons that light while pressed. Shows only while controls are used.
+- Physical controls panel: each control pops up only while it's in use (just the joystick, or just the pressed button) and fades out on its own.
+- The jib angles down from level to about 45° while raised (never up): it tips down at the end of a Pick a spot move to set the cab onto the roof, and further when the boom can't get low enough. By hand, Down at the boom's lowest tips the jib down and Up levels it first.

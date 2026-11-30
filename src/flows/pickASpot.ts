@@ -17,7 +17,7 @@ import { ROOF_OUTLINE } from '../scene/siteLayout'
 import { isInside, edgeDistance } from '../scene/roofShape'
 import { nearestOnWire, bestRoute, routeLength, poseOnWire, JUNCTION_S } from '../scene/wireTrack'
 import { BRANCH, ROOF_ITEMS } from '../scene/siteLayout'
-import { zoneAt, zoneCenterOnRoof, zoneRects, bigZoneOf, sameZone, type Zone, type ZoneKind } from '../scene/zones'
+import { zoneAt, zoneCenterOnRoof, zoneRects, bigZoneOf, sameZone, BIG_ZONE_M, type Zone, type ZoneKind } from '../scene/zones'
 import { foldStep } from './machineControl'
 import { restrictions } from './alerts'
 import joystick from '../assets/hmi/toast-joystick.svg'
@@ -25,7 +25,7 @@ import descending from '../assets/hmi/toast-machine-descending.svg'
 import ascending from '../assets/hmi/toast-machine-ascending.svg'
 import { askRetract, movementLocked } from './outriggers'
 import { cancelRun, runIsMoving } from './materialRun'
-import { boomTarget, startBoomMove, boomStep } from './boomReach'
+import { boomTarget, startBoomMove, boomStep, type BoomTarget } from './boomReach'
 import { cabSpeed } from './alerts'
 import { MACHINE_SCALE } from '../scene/machineSpec'
 
@@ -107,11 +107,28 @@ export function tapMap(x: number, z: number, zoom: 1 | 2 | 3) {
     if (!land) return s.showBlocked("The boom can't reach that zone from the wire.")
   }
 
-  // The machine folds ("Machine descending...") only if it is raised and has to drive somewhere far:
-  // a big zone, or a small zone in another big zone. Already folded on the ground, it just drives.
-  const far = zone.kind === 'big' || !cab || !sameZone(bigZoneOf(zone), zoneAt('big', cab.x, cab.z))
+  // The machine folds ("Machine descending...") only if it is raised and has to drive somewhere far. Raised, it can
+  // drive (at creep speed) only within the cab's big zone or up to halfway into the next one (Hanne, 2026-11-29);
+  // a big zone, or a small zone further than that, folds first. Already folded on the ground, it just drives.
+  const far = zone.kind === 'big' || !cab || !withinSlideRange(zone, cab)
   const folds = s.machineRaised && far
   offerPick({ zone, destS: dest, startS: s.wireS, way: route.way, length: route.length, folds, drives: true, land })
+}
+
+/** Can the machine drive there with the boom up? Yes if the small zone is in the cab's big zone, or no more than half
+ *  a big zone into a neighboring one. */
+function withinSlideRange(zone: Zone, cab: { x: number; z: number }) {
+  const home = zoneAt('big', cab.x, cab.z)
+  if (sameZone(bigZoneOf(zone), home)) return true
+  const c = zoneCenterOnRoof(zone)
+  // How far the zone's middle is past the edge of the cab's big zone.
+  let gap = Infinity
+  for (const r of zoneRects(home)) {
+    const dx = Math.max(r.x - c.x, 0, c.x - (r.x + r.size))
+    const dz = Math.max(r.z - c.z, 0, c.z - (r.z + r.size))
+    gap = Math.min(gap, Math.hypot(dx, dz))
+  }
+  return gap <= BIG_ZONE_M / 2
 }
 
 /** The small zone inside `big` that the boom can reach from `stop`, closest to the truck there. */
@@ -349,7 +366,7 @@ function arrivedAtStop() {
 }
 
 /** Where the boom is headed (model units), and whether it started raised. Set when configuring starts. */
-let configTarget: { x: number; y: number; z: number } | null = null
+let configTarget: BoomTarget | null = null
 let configFromRaised = false
 function startConfiguring() {
   const s = useSim.getState()

@@ -20,10 +20,11 @@ export type MachinePose = {
   upperPitch: number // upper boom's angle up from pointing forward flat (folded = 0)
   extend: number // how far the upper boom telescopes out
   jib: number // which side of the boom tip the cab hangs: -1 left (folded), +1 right, 0 straight in front
+  jibPitch: number // how far the jib angles down from level (radians, 0 to JIB.maxPitch) while the boom is up
 }
 
 /** Drive mode: everything folded down, cab resting on the front of the deck at the left. */
-export const FOLDED: MachinePose = { turretYaw: 0, lowerPitch: 0, upperPitch: 0, extend: 0, jib: -1 }
+export const FOLDED: MachinePose = { turretYaw: 0, lowerPitch: 0, upperPitch: 0, extend: 0, jib: -1, jibPitch: 0 }
 
 // ---------- Boom chain (model units: the renders' size, before MACHINE_SCALE) ----------
 // The machine's own directions: forward = -z (forks), right = +x, up = +y, middle of its length at z = 0.
@@ -68,20 +69,23 @@ export const JIB = {
   foldedDrop: LOWER_HINGE.y - 0.45, // folded: from the boom tip down to the cab floor on the deck
   raisedDrop: 0.15, // raised: the bracket sits just under the tip
   levelOver: 1.5, // the jib is level once the tip is this far above its folded height
+  maxPitch: (45 * Math.PI) / 180, // raised, it can angle down to about 45° from level, never up (Hanne, 2026-11-29)
 }
-/** How far the jib drops from the boom tip to the cab's bracket, for a tip height (model units). */
-export function jibDrop(tipY: number) {
+/** How far the jib drops from the boom tip to the cab's bracket (model units), for a tip height and how far the jib is
+ *  angled down. Near the deck it angles down to reach the cab resting there; raised it's level unless angled down. */
+export function jibDrop(tipY: number, pitch = 0) {
   const k = Math.min(1, Math.max(0, (tipY - LOWER_HINGE.y) / JIB.levelOver))
   const t = k * k * (3 - 2 * k)
-  return JIB.foldedDrop + (JIB.raisedDrop - JIB.foldedDrop) * t
+  const deck = JIB.foldedDrop + (JIB.raisedDrop - JIB.foldedDrop) * t
+  return Math.max(deck, JIB.length * Math.sin(Math.min(JIB.maxPitch, Math.max(0, pitch))))
 }
 /** Where the cab floor's middle sits relative to the boom tip, in the truck's own directions (the cab never turns).
  *  `jib`: -1 cab to the left of the tip, 0 in front, +1 to the right. `tipY`: the tip's height. */
-export function cabFromTip(jib: number, tipY: number) {
+export function cabFromTip(jib: number, tipY: number, pitch = 0) {
   const a = Math.PI / 2 - (jib * Math.PI) / 2
   const c = Math.cos(a)
   const s = Math.sin(a)
-  const drop = jibDrop(tipY)
+  const drop = jibDrop(tipY, pitch)
   // The bracket is on the cab's side facing the tip: half the cab's width to the side, half its depth in front.
   const bracket = 1 / Math.hypot(c / CAB_HALF.x, s / CAB_HALF.z)
   const out = Math.sqrt(JIB.length ** 2 - drop ** 2) + bracket

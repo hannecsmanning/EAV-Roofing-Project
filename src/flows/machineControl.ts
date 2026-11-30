@@ -43,7 +43,7 @@ function aimTurret(dx: number, dz: number) {
  * Z-fold (Figma "Machine References"): the lower boom tips up and back from its hinge to the elbow (up to about 60°),
  * and the upper boom reaches from the elbow forward to the tip, telescoping to make up the rest.
  */
-export function solvePose(tip: Vec, prevYaw: number): MachinePose | null {
+export function solvePose(tip: Vec, prevYaw: number, jibPitch = 0): MachinePose | null {
   const aim = aimTurret(tip.x - TURRET.x, tip.z - TURRET.z)
   if (!aim) return null
   const turretYaw = aim.r > 0.2 ? aim.yaw : prevYaw
@@ -100,6 +100,7 @@ export function solvePose(tip: Vec, prevYaw: number): MachinePose | null {
     upperPitch: Math.atan2(T.y - E.y, T.u - E.u),
     extend: Math.max(0, upperLen - UPPER_BOOM),
     jib: jibForYaw(turretYaw),
+    jibPitch: Math.min(JIB.maxPitch, Math.max(0, jibPitch)),
   }
   const ok =
     upperLen >= UPPER_BOOM - 1e-6 &&
@@ -115,26 +116,26 @@ export function solvePose(tip: Vec, prevYaw: number): MachinePose | null {
 
 /** The cab floor's middle for a boom tip, in model units. The cab never turns: it always faces the truck's way. */
 export function cabCenter(tip: Vec, pose: MachinePose): Vec {
-  const o = cabFromTip(pose.jib, tip.y)
+  const o = cabFromTip(pose.jib, tip.y, pose.jibPitch)
   return { x: tip.x + o.x, y: tip.y + o.y, z: tip.z + o.z }
 }
 
 /** Where the boom tip has to be for the cab floor's middle to be at `cab` (model units). The jib's swing depends on
  *  which way the boom turns, so this looks along the whole swing (left, in front, right) for the one that agrees. */
-export function tipForCab(cab: Vec): Vec {
+export function tipForCab(cab: Vec, pitch = 0): Vec {
   // The tip's height: the jib angles down more the lower the tip is, so find the height where it works out.
   let lo = cab.y
   let hi = cab.y + JIB.length + 0.1
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2
-    if (mid - jibDrop(mid) < cab.y) lo = mid
+    if (mid - jibDrop(mid, pitch) < cab.y) lo = mid
     else hi = mid
   }
   const tipY = (lo + hi) / 2
   let best = { tip: cab, err: Infinity }
   for (let i = 0; i <= 100; i++) {
     const jib = -1 + i / 50
-    const o = cabFromTip(jib, tipY)
+    const o = cabFromTip(jib, tipY, pitch)
     const tip = { x: cab.x - o.x, y: cab.y - o.y, z: cab.z - o.z }
     const aim = aimTurret(tip.x - TURRET.x, tip.z - TURRET.z)
     if (!aim) continue
@@ -147,9 +148,9 @@ export function tipForCab(cab: Vec): Vec {
 
 /** The tip and pose that put the cab floor's middle at `cab`, or null if the machine can't (checked: the cab really
  *  lands there, with the jib on the side the boom's turn gives it). */
-export function poseForCab(cab: Vec): { tip: Vec; pose: MachinePose } | null {
-  const tip = tipForCab(cab)
-  const pose = solvePose(tip, 0)
+export function poseForCab(cab: Vec, pitch = 0): { tip: Vec; pose: MachinePose } | null {
+  const tip = tipForCab(cab, pitch)
+  const pose = solvePose(tip, 0, pitch)
   if (!pose) return null
   const c = cabCenter(tip, pose)
   return Math.hypot(c.x - cab.x, c.y - cab.y, c.z - cab.z) < 0.03 ? { tip, pose } : null
@@ -178,13 +179,13 @@ export function arcToward(target: Vec, dist: number) {
   if (!a || !b) return moveToward(target, dist)
   const len = Math.hypot(b.u - a.u, b.y - a.y, ((a.u + b.u) / 2) * (b.yaw - a.yaw))
   if (len <= dist) {
-    const p = solvePose(target, pose.turretYaw)
+    const p = solvePose(target, pose.turretYaw, pose.jibPitch)
     if (p) setTip({ ...target }, p)
     return true
   }
   const f = dist / len
   const next = tipFromPolar(a.yaw + (b.yaw - a.yaw) * f, a.u + (b.u - a.u) * f, a.y + (b.y - a.y) * f)
-  const p = solvePose(next, pose.turretYaw)
+  const p = solvePose(next, pose.turretYaw, pose.jibPitch)
   if (p) setTip(next, p)
   return false
 }
@@ -270,8 +271,22 @@ function tryMove(dx: number, dy: number, dz: number) {
   let cur = tip
   let curPose = pose
   let reason: string | null = null
+  let changed = false
+  const depthNow = roofDepth(tip, pose, truck, truckHeading)
+  /** Tilt the jib by `d` (radians, + = down) instead of moving the boom. True if it could. */
+  const tiltJib = (d: number) => {
+    const np = Math.min(JIB.maxPitch, Math.max(0, curPose.jibPitch + d))
+    if (Math.abs(np - curPose.jibPitch) < 1e-6) return false
+    const p2 = solvePose(cur, curPose.turretYaw, np)
+    if (!p2 || blockedReason(cur, p2, truck, truckHeading, depthNow)) return false
+    curPose = p2
+    changed = true
+    return true
+  }
   for (const step of [{ x: dx, y: 0, z: 0 }, { x: 0, y: dy, z: 0 }, { x: 0, y: 0, z: dz }]) {
     if (!step.x && !step.y && !step.z) continue
+    // Up with the jib angled down: the jib levels out first, then the boom rises (Hanne, 2026-11-29).
+    if (step.y > 0 && curPose.jibPitch > 1e-6 && tiltJib(-step.y / (JIB.length * Math.cos(curPose.jibPitch)))) continue
     const next = { x: cur.x + step.x, y: cur.y + step.y, z: cur.z + step.z }
     // Coming down near the deck: line up over it, so the cab can settle back down.
     if (next.y < FOLDED_TIP.y + LIMITS.liftFirst && Math.abs(next.x - FOLDED_TIP.x) < 0.3 && Math.abs(next.z - FOLDED_TIP.z) < 0.3) {
@@ -279,7 +294,7 @@ function tryMove(dx: number, dy: number, dz: number) {
       next.z = FOLDED_TIP.z
     }
     if (next.y < FOLDED_TIP.y) next.y = FOLDED_TIP.y
-    let p = solvePose(next, curPose.turretYaw)
+    let p = solvePose(next, curPose.turretYaw, curPose.jibPitch)
     // Sideways at the edge of the boom's reach: swing around the turnstile instead, at the same distance, until it's
     // turned a full 90°.
     if (!p && step.x) {
@@ -287,10 +302,15 @@ function tryMove(dx: number, dy: number, dz: number) {
       if (arc) {
         next.x = arc.x
         next.z = arc.z
-        p = solvePose(next, curPose.turretYaw)
+        p = solvePose(next, curPose.turretYaw, curPose.jibPitch)
       }
     }
     const why = p ? blockedReason(next, p, truck, truckHeading, roofDepth(cur, curPose, truck, truckHeading)) : 'The boom can\'t reach any further.'
+    // Down, and the boom can't go any lower: the jib angles down to let the cab hang lower, up to about 45°.
+    if (why && step.y < 0 && cur.y > FOLDED_TIP.y + LIMITS.liftFirst && tiltJib(-step.y / (JIB.length * Math.cos(curPose.jibPitch)))) {
+      reason = null
+      continue
+    }
     if (why) reason = why
     if (p && !why) {
       // Reaching past the set point with the outriggers up: the machine stops and asks for them (moving back in is fine).
@@ -309,9 +329,10 @@ function tryMove(dx: number, dy: number, dz: number) {
       }
       cur = next
       curPose = p
+      changed = true
     }
   }
-  if (cur !== tip) setTip(cur, curPose)
+  if (changed) setTip(cur, curPose)
   // Nothing moved: say why, so the boom never looks frozen.
   else if (reason) useSim.getState().showBlocked(reason)
 }
@@ -336,12 +357,12 @@ export function moveToward(target: Vec, dist: number) {
   const d = { x: target.x - tip.x, y: target.y - tip.y, z: target.z - tip.z }
   const len = Math.hypot(d.x, d.y, d.z)
   if (len <= dist) {
-    const p = solvePose(target, pose.turretYaw)
+    const p = solvePose(target, pose.turretYaw, pose.jibPitch)
     if (p) setTip({ ...target }, p)
     return true
   }
   const next = { x: tip.x + (d.x / len) * dist, y: tip.y + (d.y / len) * dist, z: tip.z + (d.z / len) * dist }
-  const p = solvePose(next, pose.turretYaw)
+  const p = solvePose(next, pose.turretYaw, pose.jibPitch)
   if (p) setTip(next, p)
   return false
 }

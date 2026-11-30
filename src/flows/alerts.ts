@@ -15,10 +15,12 @@ import type { Spot } from '../store'
 const TOAST = 'alert'
 const SUCCESS_MS = 4000
 
-/** Speed limits while an alert is on. */
+/** Speed limits while an alert is on. Driving with the boom up (Pick a spot sliding the raised machine along the
+ *  wire) is always at creep speed too (Hanne, 2026-11-29). */
 export const restrictions = () => {
-  const { alerts } = useSim.getState()
-  return { creep: alerts.uneven || alerts.overweight || alerts.object || alerts.danger, boomSlow: alerts.uneven }
+  const { alerts, machineRaised, pick } = useSim.getState()
+  const raisedDrive = machineRaised && pick.drives && pick.phase === 'driving'
+  return { creep: alerts.uneven || alerts.overweight || alerts.object || alerts.danger || raisedDrive, boomSlow: alerts.uneven }
 }
 
 let successTimer: ReturnType<typeof setTimeout> | undefined

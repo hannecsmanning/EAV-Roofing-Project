@@ -10,6 +10,7 @@ import { canGetIn, getOutSpot } from './scene/collision'
 import { pressWireButton } from './flows/wireAcquiring'
 import { pressAscend, pressRetract } from './flows/ascendRetract'
 import { ContextPrompt } from './ui/ContextPrompt'
+import { PhysicalControls } from './ui/PhysicalControls'
 import { flipSwitch } from './flows/outriggers'
 import { pressL } from './flows/forks'
 import { resetView } from './scene/cameraView'
@@ -115,7 +116,10 @@ export default function App() {
         <ModeChip />
         <ContextPrompt />
         {showHmi && <HmiTablet />}
-        <ControlsPanel />
+        <div className="hud-bottom-left">
+          <ControlsPanel />
+          <PhysicalControls />
+        </div>
       </Stage>
     </>
   )

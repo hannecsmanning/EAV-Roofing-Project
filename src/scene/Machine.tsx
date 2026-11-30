@@ -196,7 +196,7 @@ export function Machine({ pose = FOLDED }: { pose?: MachinePose }) {
                     the same way as the truck. */}
                 <group position={[0, 0, -UPPER_BOOM - pose.extend]} rotation={[-pose.upperPitch, 0, 0]}>
                   <group rotation={[0, -pose.turretYaw, 0]}>
-                    <Jib jib={pose.jib} tipY={tipHeight(pose)} />
+                    <Jib jib={pose.jib} tipY={tipHeight(pose)} pitch={pose.jibPitch} />
                   </group>
                 </group>
               </group>
@@ -231,8 +231,8 @@ function UJoint() {
     </group>
   )
 }
-function Jib({ jib, tipY }: { jib: number; tipY: number }) {
-  const off = cabFromTip(jib, tipY)
+function Jib({ jib, tipY, pitch }: { jib: number; tipY: number; pitch: number }) {
+  const off = cabFromTip(jib, tipY, pitch)
   const turn = Math.atan2(off.x, off.z) // which way the jib points, on the ground plan
   const drop = -off.y
   const tilt = Math.asin(Math.min(1, drop / JIB.length)) // how far it angles down
@@ -298,29 +298,34 @@ function Housing() {
 }
 
 // ---------- Outriggers (simple shapes until the real model) ----------
-// A beam hinged on the side of the body. t = 0: stowed, pointing up along the side. t = 1: swung out and down,
-// its pad flat on the ground about 1.2 m (design size) out from the body.
-const OUT_PIVOT_Y = 1.15
-const OUT_BEAM = 1.6
+// Hanne, 2026-11-29: they eject out, then angle into the ground. Stowed, each beam sits inside the chassis with only
+// its end cap showing at the side. Deploying, it first slides straight out sideways, then tips down at the chassis
+// side until its pad plants flat on the ground. Retracting runs the same in reverse. t = 0 stowed, 1 down.
+const OUT_PIVOT_Y = 1.15 // where the beam leaves the chassis side
+const OUT_BEAM = 1.6 // how far the beam reaches out once ejected
+const OUT_STOWED = 0.12 // the end cap that shows when it's stowed
 const OUT_DOWN = Math.asin((OUT_PIVOT_Y - 0.08) / OUT_BEAM) // angle below flat that puts the pad on the ground
-const OUT_UP = -Math.PI / 2 + 0.12 // stowed: just short of straight up
+const ease = (a: number, b: number, t: number) => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)))
+  return k * k * (3 - 2 * k)
+}
 function Outrigger({ side, z, t }: { side: number; z: number; t: number }) {
-  const ease = t * t * (3 - 2 * t)
-  const a = OUT_UP + (OUT_DOWN - OUT_UP) * ease // angle below flat, outward
+  const out = OUT_STOWED + (OUT_BEAM - OUT_STOWED) * ease(0, 0.55, t) // eject out first...
+  const a = OUT_DOWN * ease(0.5, 1, t) // ...then angle down into the ground
   return (
-    <group position={[side * (MACHINE.width / 2 + 0.1), OUT_PIVOT_Y, z]} scale={[side, 1, 1]}>
-      {/* Hinge block on the body */}
+    <group position={[side * (MACHINE.width / 2 - 0.02), OUT_PIVOT_Y, z]} scale={[side, 1, 1]}>
+      {/* Sleeve in the chassis side the beam slides out of */}
       <mesh castShadow>
-        <boxGeometry args={[0.18, 0.3, 0.3]} />
+        <boxGeometry args={[0.1, 0.3, 0.32]} />
         <meshStandardMaterial color={DARK} />
       </mesh>
       <group rotation={[0, 0, -a]}>
-        <mesh position={[OUT_BEAM / 2, 0, 0]} castShadow>
-          <boxGeometry args={[OUT_BEAM, 0.16, 0.2]} />
+        <mesh position={[out / 2, 0, 0]} castShadow>
+          <boxGeometry args={[out, 0.18, 0.22]} />
           <meshStandardMaterial color={TEAL} />
         </mesh>
-        {/* Pad, kept flat */}
-        <group position={[OUT_BEAM, 0, 0]} rotation={[0, 0, a]}>
+        {/* Pad at the end, kept flat the whole way */}
+        <group position={[out, 0, 0]} rotation={[0, 0, a]}>
           <mesh position={[0, -0.06, 0]} castShadow receiveShadow>
             <cylinderGeometry args={[0.2, 0.22, 0.06, 20]} />
             <meshStandardMaterial color={DARK} />
