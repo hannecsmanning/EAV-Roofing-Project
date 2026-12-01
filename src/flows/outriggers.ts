@@ -8,6 +8,8 @@
 //     with the Switch retract picture → flip → Loading "Retracting outriggers..." → Success.
 //     Fully retract (0) does this as its step 3, then ends in Drive mode.
 // From the stop until the legs finish moving, the map shows "Movement locked" and + and − are disabled.
+// Dismounted tablet + a Pick a spot move: the outriggers deploy or retract on their own, with no switch to flip
+// (Hanne, 2026-11-30). The operator is up on the roof, away from the switch, and the move carries on afterwards.
 import { useSim, isDismounted } from '../store'
 import { playChime } from '../sound'
 import { lmiFrac, DEPLOY_FRAC } from './lmi'
@@ -35,10 +37,19 @@ const locked = (s: ReturnType<typeof useSim.getState>) =>
 export const movementLocked = () => locked(useSim.getState())
 export const useMovementLocked = () => useSim(locked)
 
+/** A Pick a spot move from the dismounted tablet: the outriggers move on their own instead of asking. */
+const automatic = (s: ReturnType<typeof useSim.getState>) =>
+  isDismounted(s.tablet) && s.pick.phase !== 'idle' && s.pick.phase !== 'tapped'
+
 /** The boom tried to reach past the set point with the outriggers up: stop and ask for them. */
 export function askDeploy() {
   const s = useSim.getState()
   if (s.outriggers.state !== 'up' || s.outriggers.ask) return
+  if (automatic(s)) {
+    askedBy = 'drive'
+    startMoving('deploying')
+    return
+  }
   set({ ask: 'deploy' })
   s.showToast({
     id: TOAST,
@@ -55,6 +66,10 @@ export function askRetract(by: 'drive' | 'lift' = 'drive') {
   const s = useSim.getState()
   if (s.outriggers.state !== 'down' || s.outriggers.ask) return
   askedBy = by
+  if (automatic(s)) {
+    startMoving('retracting')
+    return
+  }
   set({ ask: 'retract' })
   s.showToast({
     id: TOAST,
@@ -101,7 +116,24 @@ function startMoving(state: 'deploying' | 'retracting') {
     type: 'Loading',
     title: state === 'deploying' ? 'Deploying outriggers...' : 'Retracting outriggers...',
     picture: state === 'deploying' ? deployingPic : retractingPic,
+    // Moving on their own during a tablet Pick a spot move: the operator can cancel the move from here too.
+    action: automatic(s) && tabletCancel ? { label: 'Cancel', onPress: tabletCancel } : undefined,
   })
+}
+
+/** Pick a spot's cancel for the dismounted tablet (set by pickASpot, so the two files don't import each other). */
+let tabletCancel: (() => void) | null = null
+export const setTabletCancel = (fn: () => void) => {
+  tabletCancel = fn
+}
+
+/** The move was canceled while the outriggers were moving: send them back to where they were. True if they were moving. */
+export function reverseOutriggers() {
+  const o = useSim.getState().outriggers
+  if (o.state === 'deploying') set({ state: 'retracting', ask: 'retract' })
+  else if (o.state === 'retracting') set({ state: 'deploying', ask: 'deploy' })
+  else return false
+  return true
 }
 
 /** Called every frame: move the legs, and finish the flow when they're all the way down or up. */

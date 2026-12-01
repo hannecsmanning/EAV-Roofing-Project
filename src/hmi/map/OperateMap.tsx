@@ -174,6 +174,7 @@ export function OperateMap({
   const materialPin = useRef<HTMLButtonElement>(null)
   const indicator = useRef<HTMLDivElement>(null)
   const indicatorArrow = useRef<HTMLImageElement>(null)
+  const tabletPin = useRef<HTMLDivElement>(null)
   // Zoom animation: from one view to another, starting at a time.
   const anim = useRef<{ from: ViewKey; to: ViewKey; start: number }>({ from: view, to: view, start: 0 })
 
@@ -283,6 +284,16 @@ export function OperateMap({
       const m = toScreen(v, MATERIAL_PIN.x, MATERIAL_PIN.z)
       materialPin.current.style.transform = `translate(${m.x}px, ${m.y}px) translate(-50%, -50%)`
       materialPin.current.classList.toggle('hmi-material-pin--selected', st.run.phase !== 'idle')
+    }
+    // The tablet off the truck (Hanne, 2026-11-30): a pin where the operator is holding it, same size at every zoom.
+    // Only once it's unlocked; while it's still locked (PIN pad up) there's no pin.
+    if (tabletPin.current) {
+      const show = st.tablet === 'unlocked'
+      tabletPin.current.style.display = show ? 'block' : 'none'
+      if (show) {
+        const h = toScreen(v, st.operator.x, st.operator.z)
+        tabletPin.current.style.transform = `translate(${h.x}px, ${h.y}px) translate(-50%, -100%)`
+      }
     }
     placeDistancePill(pill.current, (x, z) => toScreen(v, x, z))
     return t < 1
@@ -435,6 +446,16 @@ export function OperateMap({
       </svg>
       <div ref={icon} className="hmi-operate-icon">
         <MachineAerial />
+      </div>
+      {/* Where the tablet is, while it's off the truck: a teal map pin with a tablet in it, its point on the spot */}
+      <div ref={tabletPin} className="hmi-tablet-pin" aria-label="Tablet is here">
+        <svg width={64} height={84} viewBox="0 0 64 84">
+          <ellipse cx={32} cy={80} rx={12} ry={4} className="hmi-tablet-pin__shadow" />
+          <path d="M32 80 C 22 62, 4 50, 4 30 A 28 28 0 1 1 60 30 C 60 50, 42 62, 32 80 Z" className="hmi-tablet-pin__body" />
+          <rect x={20} y={16} width={24} height={30} rx={4} className="hmi-tablet-pin__tablet" />
+          <rect x={24} y={20} width={16} height={20} rx={1.5} className="hmi-tablet-pin__screen" />
+          <circle cx={32} cy={42.5} r={1.6} className="hmi-tablet-pin__screen" />
+        </svg>
       </div>
       {/* Truck location ring, Type=Destination: where the truck will stop on the wire */}
       <img ref={destination} src={destinationRing} width={120} height={120} alt="" className="hmi-destination" />

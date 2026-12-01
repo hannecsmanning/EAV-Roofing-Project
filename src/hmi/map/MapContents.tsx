@@ -3,7 +3,7 @@
 import { forwardRef, useId } from 'react'
 import { useSim, type WireState } from '../../store'
 import { color, heat } from '../../tokens/tokens'
-import { ROOF_OUTLINE, OBSTACLES, wirePath, BRANCH, MATERIAL_PIN } from '../../scene/siteLayout'
+import { ROOF_OUTLINE, OBSTACLES, wirePath, BRANCH, MATERIAL_PIN, groundTiltDeg, MAX_TILT_DEG } from '../../scene/siteLayout'
 import { MAP_PX_PER_M } from '../../scene/roofShape'
 import { MACHINE, MACHINE_DESIGN } from '../../scene/machineSpec'
 import { ROOF_BOX, gridLines } from '../../scene/zones'
@@ -84,10 +84,35 @@ function Padded({ src, pad, x, z, w, h }: { src: string; pad: Pad; x: number; z:
   )
 }
 
-const wireD =
-  'M' + wirePath().map(([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`).join('L') + 'Z' +
-  // The branch out to the Material spot pin (Figma "Wire branch to materials").
-  ` M${BRANCH.start.x},${BRANCH.start.z}L${MATERIAL_PIN.x},${MATERIAL_PIN.z}`
+// The wire split where the ground is too steep to drive (the stretch the pond runs over, Hanne 2026-11-30):
+// `wireOkD` is the drivable wire plus the branch out to the Material spot pin (Figma "Wire branch to materials"),
+// `wireBlockedD` the stretch the truck can't use.
+const { wireOkD, wireBlockedD } = (() => {
+  const pts = wirePath()
+  const n = pts.length
+  const blocked = pts.map(([x, z]) => groundTiltDeg(x, z) > MAX_TILT_DEG)
+  const fmt = ([x, z]: [number, number]) => `${x.toFixed(2)},${z.toFixed(2)}`
+  // Start at a change from blocked to drivable (or anywhere, if it never changes), then walk the loop in runs.
+  let start = blocked.findIndex((b, i) => b !== blocked[(i - 1 + n) % n])
+  if (start < 0) start = 0
+  const runs: { blocked: boolean; pts: [number, number][] }[] = []
+  for (let k = 0; k <= n; k++) {
+    const i = (start + k) % n
+    const p = pts[i] as [number, number]
+    const last = runs[runs.length - 1]
+    if (last && last.blocked === blocked[i]) last.pts.push(p)
+    else {
+      if (last) last.pts.push(p) // overlap one point so the two kinds of line meet
+      runs.push({ blocked: blocked[i], pts: [p] })
+    }
+  }
+  const d = (b: boolean) => runs.filter((r) => r.blocked === b && r.pts.length > 1).map((r) => 'M' + r.pts.map(fmt).join('L')).join(' ')
+  const anyBlocked = blocked.some(Boolean)
+  return {
+    wireOkD: (anyBlocked ? d(false) : 'M' + pts.map((p) => fmt(p as [number, number])).join('L') + 'Z') + ` M${BRANCH.start.x},${BRANCH.start.z}L${MATERIAL_PIN.x},${MATERIAL_PIN.z}`,
+    wireBlockedD: anyBlocked ? d(true) : '',
+  }
+})()
 const roofPoints = ROOF_OUTLINE.map(([x, z]) => `${x},${z}`).join(' ')
 // Ground to avoid: every patch too steep for the machine, worked out once from the real ground. Drawn as soft gray
 // terrain shading (steepShading); these outlines are only used to measure how close the truck is, for the heat glow.
@@ -174,6 +199,7 @@ export const MapContents = forwardRef<SVGGElement, Props>(function MapContents({
 //   not connected: light gray line · available: gray dashes at 60% · searching: teal dashes
 //   acquiring: green dashes · connected: green line over a soft green band (25%)
 const DASH = '14 10' // Figma: 14 px dashes, 10 px gaps
+const BLOCKED_DOTS = '0.1 12' // round dots, 12 px apart (with round line ends)
 function wireLook(wire: WireState, available: boolean, routeShown: boolean) {
   // Pick a spot: while the route shows, the rest of the wire is action-disabled gray.
   if (wire === 'connected' && routeShown) return { stroke: color.actionDisabled, dash: undefined, opacity: 1 }
@@ -192,11 +218,11 @@ function WireLine({ wireRef, bandRef, bandWidthM }: Pick<Props, 'wireRef' | 'ban
   return (
     <>
       {wire === 'connected' && !routeShown && (
-        <path ref={bandRef} d={wireD} fill="none" stroke={color.feedbackSuccess} strokeOpacity={0.25} strokeWidth={bandWidthM} strokeLinejoin="round" />
+        <path ref={bandRef} d={wireOkD} fill="none" stroke={color.feedbackSuccess} strokeOpacity={0.25} strokeWidth={bandWidthM} strokeLinejoin="round" />
       )}
       <g ref={wireRef}>
         <path
-          d={wireD}
+          d={wireOkD}
           fill="none"
           stroke={look.stroke}
           strokeOpacity={look.opacity}
@@ -205,6 +231,20 @@ function WireLine({ wireRef, bandRef, bandWidthM }: Pick<Props, 'wireRef' | 'ban
           vectorEffect="non-scaling-stroke"
           strokeLinejoin="round"
         />
+        {/* The stretch the truck can't use (over the pond): grayed out when connected, dotted when not */}
+        {wireBlockedD && (
+          <path
+            d={wireBlockedD}
+            fill="none"
+            stroke={wire === 'connected' ? color.actionDisabled : look.stroke}
+            strokeOpacity={wire === 'connected' ? 1 : look.opacity}
+            strokeWidth={6}
+            strokeDasharray={wire === 'connected' ? undefined : BLOCKED_DOTS}
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+          />
+        )}
       </g>
     </>
   )

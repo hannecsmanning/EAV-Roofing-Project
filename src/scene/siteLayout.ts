@@ -38,7 +38,7 @@ export function wirePath(): Pt[] {
 // trench made shorter, rounder and more amorphous; water comes later). Its west bank runs over the wire there,
 // steeper than the max tilt, so the truck still can't follow the wire through that stretch.
 export const POND = {
-  x: 32.8, // the middle of the bowl
+  x: 30.8, // the middle of the bowl (moved 2 m closer to the house, Hanne 2026-11-30)
   z: -28.5,
   radius: 7.5, // meters to the rim, before the wobble
   depth: 2.5, // meters down at the bottom
@@ -183,12 +183,9 @@ export type Obstacle = { id: string; kind: 'bush' | 'post'; x: number; z: number
 export const OBSTACLES: Obstacle[] = [
   // Along the front of the house, just outside the wire
   { id: 'bush-front-1', kind: 'bush', x: -13.3, z: -0.7, radius: 1.0, height: 1.3 },
-  { id: 'bush-front-2', kind: 'bush', x: 13.3, z: 2, radius: 0.9, height: 1.1 },
   // West side, behind the material branch
   { id: 'bush-west-1', kind: 'bush', x: -33.3, z: -22.5, radius: 1.2, height: 1.6 }, // clear of the material branch
   { id: 'bush-west-2', kind: 'bush', x: -29.3, z: -26.3, radius: 1.0, height: 1.3 },
-  // Back of the house
-  { id: 'bush-back-1', kind: 'bush', x: -1.6, z: -44.9, radius: 1.1, height: 1.4 },
   // Out in the yard
   { id: 'bush-yard-1', kind: 'bush', x: 29.7, z: 9.7, radius: 1.4, height: 1.8 },
   // Posts: a mailbox, a lamp post, a fence post

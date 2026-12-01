@@ -131,6 +131,12 @@
 
 /* Pick a spot: destination dot (Truck location ring, Type=Destination) and the Truck indicator pill */
 .hmi-destination { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
+/* Tablet pin (Hanne, 2026-11-30): where the dismounted tablet is, in the Dismounted pill's teal */
+.hmi-tablet-pin { position: absolute; left: 0; top: 0; display: none; pointer-events: none; z-index: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25)); }
+.hmi-tablet-pin__body { fill: var(--interactive-focus); stroke: var(--surface-canvas); stroke-width: 3; }
+.hmi-tablet-pin__tablet { fill: var(--surface-canvas); }
+.hmi-tablet-pin__screen { fill: var(--interactive-focus); }
+.hmi-tablet-pin__shadow { fill: var(--text-primary); opacity: 0.18; }
 .hmi-truck-indicator {
   position: absolute; left: 0; top: 0; display: none; align-items: center; gap: var(--spacing-xs);
   padding: var(--spacing-sm) var(--spacing-lg) var(--spacing-sm) var(--spacing-md);

@@ -24,3 +24,10 @@
 - Physical controls panel right of the Controls panel: a joystick that tilts with W/A/S/D (Q/E lean it diagonally), Up/Down buttons, and LMI, Outriggers, Start, Ascend, Retract, Wire, Speed and Load buttons that light while pressed. Shows only while controls are used.
 - Physical controls panel: each control pops up only while it's in use (just the joystick, or just the pressed button) and fades out on its own.
 - The jib angles down from level to about 45° while raised (never up): it tips down at the end of a Pick a spot move to set the cab onto the roof, and further when the boom can't get low enough. By hand, Down at the boom's lowest tips the jib down and Up levels it first.
+- Tablet off the truck + Pick a spot: the outriggers retract or deploy automatically when the move needs it, with no switch to flip, and the move carries on. In the cab, the switch is still required.
+- Tablet Pick a spot moves can be canceled at any point: every toast during the move has a Cancel button. One tap stops the machine where it is; moving outriggers go back to where they were.
+- Tablet off the truck: a teal pin on the HMI map shows where the tablet is, following the operator.
+- The tablet pin only shows once the dismounted tablet is unlocked.
+- The pond moved 2 m closer to the house (about 3 m from the east wall to the water's edge); it still blocks a stretch of the wire.
+- Removed two bushes near the wire: the front-right one and the one behind the house.
+- HMI map: the stretch of wire over the pond is grayed out when connected and dotted when not connected.

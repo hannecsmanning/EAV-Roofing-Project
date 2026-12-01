@@ -23,7 +23,7 @@ import { restrictions } from './alerts'
 import joystick from '../assets/hmi/toast-joystick.svg'
 import descending from '../assets/hmi/toast-machine-descending.svg'
 import ascending from '../assets/hmi/toast-machine-ascending.svg'
-import { askRetract, movementLocked } from './outriggers'
+import { askRetract, movementLocked, reverseOutriggers, setTabletCancel } from './outriggers'
 import { cancelRun, runIsMoving } from './materialRun'
 import { boomTarget, startBoomMove, boomStep, type BoomTarget } from './boomReach'
 import { cabSpeed } from './alerts'
@@ -261,9 +261,38 @@ function cancelMove() {
   clearOwnToast()
 }
 
+/**
+ * Cancel from the dismounted tablet (Hanne, 2026-11-30): there's no joystick to let go of, so every toast during the
+ * move has a Cancel button. One tap stops the machine right where it is. Outriggers that are moving go back to where
+ * they were.
+ */
+function cancelFromTablet() {
+  const s = useSim.getState()
+  if (s.pick.phase === 'idle' || s.pick.phase === 'tapped') return
+  cancelMove()
+  const back = reverseOutriggers()
+  s.showToast({
+    id: TOAST,
+    type: 'Step',
+    title: 'Move canceled.',
+    message: back ? 'The machine stopped. The outriggers are going back.' : 'The machine stopped here. Pick a spot to keep going.',
+  })
+  setTimeout(() => {
+    if (useSim.getState().toast?.title === 'Move canceled.') useSim.getState().clearToast(TOAST)
+  }, DONE_TOAST_MS)
+}
+setTabletCancel(cancelFromTablet)
+
+/** On the dismounted tablet, the move's toasts carry a Cancel button. */
+const withCancel = (t: ToastData): ToastData =>
+  isDismounted(useSim.getState().tablet) ? { ...t, action: { label: 'Cancel', onPress: cancelFromTablet } } : t
+
 /** The Loading toast for the part of the move happening now (Figma "Far small zone" row, 2026-11-29). Folding down
  * and rising up show the machine moving beside the joystick; the rest show just the joystick. */
 function movingToast(): ToastData {
+  return withCancel(movingToastPlain())
+}
+function movingToastPlain(): ToastData {
   const { pick, machineRaised } = useSim.getState()
   const joy = joystickPicture(joystick)
   if (pick.phase === 'descending') return { type: 'Loading', title: 'Machine descending...', picture: descending, picture2: joy }
